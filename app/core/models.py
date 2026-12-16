@@ -135,3 +135,16 @@ class SourceState(Base):
     last_ok_ms: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     blocked_until_ms: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AppSetting(Base):
+    """Runtime-editable settings (key/value), layered over the .env defaults.
+
+    Currently holds the collection scope ("only fetch what is asked for") so
+    the admin can tell the backend to stop pulling data nobody needs.
+    """
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(String)

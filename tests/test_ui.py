@@ -1,0 +1,200 @@
+"""Server web UI stage: static serving + the admin-status/day-calendar endpoints."""
+from __future__ import annotations
+
+import datetime as dt
+
+from fastapi.testclient import TestClient
+
+from app.collect import persist
+from app.core import models
+from app.core.sources.base import GameRecord, SideRecord, SourceResult
+from app.db import get_session
+from app.main import app
+
+
+def _ms(day: int, hour: int = 0) -> int:
+    d = dt.datetime(2026, 12, day, hour, tzinfo=dt.UTC)
+    return int(d.timestamp() * 1000)
+
+
+def _db_setup(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "ui.db"))
+    from app import config, db
+    config.get_settings.cache_clear()
+    db._engine = None
+    db._SessionLocal = None
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    session.close()
+
+
+def _seed(tmp_path, monkeypatch):
+    _db_setup(tmp_path, monkeypatch)
+    session = get_session()
+    persist(session, SourceResult(
+        provider="championat",
+        games=[
+            GameRecord(
+                id="championat:hockey:4242",
+                league_id="hockey/khl",
+                source="championat",
+                start_ms=_ms(16, 20),
+                state="post",
+                home=SideRecord(provider="championat", provider_id="111", name="ЦСКА", score="5", winner=True),
+                away=SideRecord(provider="championat", provider_id="222", name="Ак Барс", score="3"),
+            ),
+            GameRecord(
+                id="sportsru:soccer:777",
+                league_id="soccer/rus.1",
+                source="sportsru",
+                start_ms=_ms(15, 18),  # a different day
+                state="post",
+                home=SideRecord(provider="sportsru", provider_id="zenit", name="Зенит", score="2"),
+                away=SideRecord(provider="sportsru", provider_id="cska", name="ЦСКА", score="1"),
+            ),
+        ],
+        clubs=[],
+    ))
+    # bookkeeping rows the status endpoint should surface
+    session.add(models.SourceState(provider="sportsru", last_ok_ms=_ms(16, 1)))
+    session.add(models.SourceState(provider="championat", last_error="SSO wall?", blocked_until_ms=_ms(17, 0)))
+    session.commit()
+    session.close()
+
+
+def test_static_files_served(tmp_path, monkeypatch):
+    _db_setup(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        r = client.get("/")
+        assert r.status_code == 200
+        assert "Sports Backend" in r.text
+        assert r.headers["content-type"].startswith("text/html")
+
+        css = client.get("/style.css")
+        assert css.status_code == 200
+        assert "css" in css.headers["content-type"]
+
+        js = client.get("/app.js")
+        assert js.status_code == 200
+
+
+def test_admin_status(tmp_path, monkeypatch):
+    _seed(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        st = client.get("/admin/status").json()
+        assert st["status"] == "ok"
+        assert st["db_ok"] is True
+        assert st["games"] == 2
+        assert st["clubs"] == 4
+        assert st["league_count"] >= 29
+
+        by_name = {p["name"]: p for p in st["providers"]}
+        assert "sportsru" in by_name and "championat" in by_name
+        champ = by_name["championat"]
+        assert champ["enabled"] is True
+        assert champ["last_error"] == "SSO wall?"
+        # blocked_until_ms is tomorrow -> still blocked now
+        assert champ["blocked"] is True
+        sru = by_name["sportsru"]
+        assert sru["last_ok_ms"] > 0 and sru["blocked"] is False
+
+        s = st["settings"]
+        assert "sportsru" in s["enabled_providers"]
+        assert s["provider_call_interval_seconds"] == 5.0
+        assert s["max_response_bytes"] == 4_000_000
+
+
+def test_day_games(tmp_path, monkeypatch):
+    _seed(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        games = client.get("/games/day", params={"date": "2026-12-16"}).json()
+        assert len(games) == 1  # only the KHL game is on the 16th
+        g = games[0]
+        assert g["id"] == "championat:hockey:4242"
+        assert g["league_name"] == "KHL"
+        assert g["winner"] == "home"
+
+        other = client.get("/games/day", params={"date": "2026-12-15"}).json()
+        assert len(other) == 1 and other[0]["source"] == "sportsru"
+
+        # bad input -> 400, not 500
+        assert client.get("/games/day", params={"date": "16.12.2026"}).status_code == 400
+        assert client.get("/games/day").status_code == 422  # missing param
+
+
+def test_settings_roundtrip(tmp_path, monkeypatch):
+    """GET returns defaults; PUT flips toggles and persists them."""
+    _db_setup(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        data = client.get("/admin/settings").json()
+        assert data["scope"] == {"collect_games": True, "collect_standings": True, "collect_clubs": True}
+        assert data["defaults"]["collect_games"] is True
+        assert data["env"]["live_poll_seconds"] == 60
+
+        upd = client.put("/admin/settings", json={"collect_standings": False})
+        assert upd.status_code == 200
+        assert upd.json()["scope"]["collect_standings"] is False
+        assert upd.json()["scope"]["collect_games"] is True  # untouched stays on
+
+        # a later GET still sees the flip
+        assert client.get("/admin/settings").json()["scope"]["collect_standings"] is False
+
+        # empty update -> 400, not a silent no-op
+        assert client.put("/admin/settings", json={}).status_code == 400
+
+
+def test_cors_open(tmp_path, monkeypatch):
+    """An external frontend on another origin can read the API."""
+    _db_setup(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        r = client.get("/games/day", params={"date": "2026-12-16"},
+                       headers={"Origin": "http://localhost:5173"})
+        assert r.status_code == 200
+        assert r.headers["access-control-allow-origin"] == "*"
+
+
+def test_scope_gates_collect(tmp_path, monkeypatch):
+    """The runtime scope decides what is actually fetched from the sources."""
+    _db_setup(tmp_path, monkeypatch)
+    from app.core.sources.base import ClubRecord
+    from app.services import collector
+
+    calls = {"fetch": 0, "standings": 0}
+
+    class FakeSource:
+        name = "sportsru"
+
+        def supports(self, league_id: str) -> bool:
+            return league_id == "soccer/rus.1"
+
+        async def fetch(self, leagues, day):
+            calls["fetch"] += 1
+            return SourceResult(
+                provider="sportsru",
+                games=[GameRecord(
+                    id="sportsru:soccer:9001", league_id="soccer/rus.1", source="sportsru",
+                    start_ms=_ms(16, 18), state="live", status_text="67'",
+                    home=SideRecord(provider="sportsru", provider_id="zenit", name="A", score="2"),
+                    away=SideRecord(provider="sportsru", provider_id="cska", name="B", score="1"),
+                )],
+                clubs=[ClubRecord(provider="sportsru", provider_id="zenit", name="A")],
+            )
+
+        async def fetch_standings(self, league_id):
+            calls["standings"] += 1  # implicit None = "no table for this league"
+
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
+
+    with TestClient(app) as client:
+        # all off -> neither feed is requested at all
+        client.put("/admin/settings", json={"collect_games": False, "collect_clubs": False,
+                                            "collect_standings": False})
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert summary["games_written"] == 0 and summary["standings_written"] == 0
+        assert calls["fetch"] == 0 and calls["standings"] == 0
+
+        # clubs-only -> feed fetched once, but no games written
+        client.put("/admin/settings", json={"collect_games": True, "collect_clubs": False})
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert calls["fetch"] == 1
+        assert summary["games_written"] == 1

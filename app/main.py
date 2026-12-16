@@ -4,8 +4,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.admin import router as admin_router
 from app.api.routes import router
@@ -33,5 +36,18 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+# The frontend is a separate app on another origin; every route here is
+# read-only JSON (or an explicit admin trigger), so CORS is opened fully.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(router)
 app.include_router(admin_router)
+
+# The server web UI lives in app/static and is served by this same process;
+# mounted last so the API routes above always win.
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="ui")

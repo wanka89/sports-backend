@@ -107,6 +107,24 @@ def league_games(
     return [_game_out(session, g) for g in games]
 
 
+@router.get("/games/day", response_model=list[GameOut])
+def day_games(date: str = Query(..., description="ISO day YYYY-MM-DD (UTC)")):
+    """Every game stored for one day across all leagues — the calendar view."""
+    try:
+        start_ms, end_ms = _day_bounds(date)
+    except ValueError:
+        raise HTTPException(400, f"Invalid date '{date}', expected YYYY-MM-DD")
+    session = _session()
+    games = (
+        session.query(models.Game)
+        .filter(models.Game.start_ms >= start_ms)
+        .filter(models.Game.start_ms < end_ms)
+        .order_by(models.Game.start_ms)
+        .all()
+    )
+    return [_game_out(session, g) for g in games]
+
+
 def _latest_season(session: Session, league_id: str) -> str | None:
     """Highest season key stored for a league (keys are year-range strings)."""
     seasons = [

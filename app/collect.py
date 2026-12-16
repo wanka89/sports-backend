@@ -69,46 +69,53 @@ def _winner_home_away(home: SideRecord, away: SideRecord) -> str | None:
     return None
 
 
-def persist(session: Session, result: SourceResult) -> int:
-    """Upsert all games in ``result``. Returns the number of games written."""
+def persist(session: Session, result: SourceResult, *, games: bool = True, clubs: bool = True) -> int:
+    """Upsert games and standalone club identities from ``result``.
+
+    The ``games``/``clubs`` flags let the collector honour the runtime scope:
+    a pass can write just one half (or neither) without re-fetching the
+    source. Returns the number of games written.
+    """
     written = 0
-    for g in result.games:
-        home_id = _resolve_club(session, g.home) if g.home else None
-        away_id = _resolve_club(session, g.away) if g.away else None
+    if games:
+        for g in result.games:
+            home_id = _resolve_club(session, g.home) if g.home else None
+            away_id = _resolve_club(session, g.away) if g.away else None
 
-        existing = session.get(models.Game, g.id)
-        game = existing or models.Game(id=g.id, league_id=g.league_id, source=g.source)
-        game.start_ms = g.start_ms
-        game.end_ms = g.end_ms
-        game.state = g.state
-        game.status_text = g.status_text
-        game.title = g.title or (
-            f"{g.home.name} - {g.away.name}" if g.home and g.away else ""
-        )
-        game.all_day = g.all_day
-        game.time_valid = g.time_valid
-        game.home_club_id = home_id
-        game.away_club_id = away_id
-        game.home_score = g.home.score if g.home else None
-        game.away_score = g.away.score if g.away else None
-        if g.home and g.away:
-            game.winner = _winner_home_away(g.home, g.away)
-        game.updated_ms = _now_ms()
-        session.add(game)
-        written += 1
+            existing = session.get(models.Game, g.id)
+            game = existing or models.Game(id=g.id, league_id=g.league_id, source=g.source)
+            game.start_ms = g.start_ms
+            game.end_ms = g.end_ms
+            game.state = g.state
+            game.status_text = g.status_text
+            game.title = g.title or (
+                f"{g.home.name} - {g.away.name}" if g.home and g.away else ""
+            )
+            game.all_day = g.all_day
+            game.time_valid = g.time_valid
+            game.home_club_id = home_id
+            game.away_club_id = away_id
+            game.home_score = g.home.score if g.home else None
+            game.away_score = g.away.score if g.away else None
+            if g.home and g.away:
+                game.winner = _winner_home_away(g.home, g.away)
+            game.updated_ms = _now_ms()
+            session.add(game)
+            written += 1
 
-    # Persist standalone club identities too.
-    for c in result.clubs:
-        _resolve_club(
-            session,
-            SideRecord(
-                provider=c.provider,
-                provider_id=c.provider_id,
-                name=c.name,
-                short_name=c.short_name,
-                logo_url=c.logo_url,
-            ),
-        )
+    # Persist standalone club identities too (artwork catalogue).
+    if clubs:
+        for c in result.clubs:
+            _resolve_club(
+                session,
+                SideRecord(
+                    provider=c.provider,
+                    provider_id=c.provider_id,
+                    name=c.name,
+                    short_name=c.short_name,
+                    logo_url=c.logo_url,
+                ),
+            )
 
     session.commit()
     return written

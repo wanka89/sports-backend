@@ -21,6 +21,7 @@ from app.core.leagues import CATALOG
 from app.core.sources import championat, sportsru
 from app.core.sources.base import Source, SourceBlockedError
 from app.db import get_session
+from app.services.runtime_settings import get_scope
 
 #: provider name -> factory; ``enabled_providers`` config picks the active ones
 _SOURCE_POOL: dict[str, type] = {
@@ -60,11 +61,17 @@ def _record_source_state(session: Session, provider: str, warnings: list[str], b
     session.commit()
 
 
-async def collect(day: str | None = None, standings: bool = True) -> dict:
+async def collect(day: str | None = None, standings: bool | None = None) -> dict:
     """One collection pass over the active sources; returns a summary dict.
 
     Never raises for source problems — they land in ``warnings``. A blocked
     provider (previous 403/429) is skipped, but the other sources still run.
+
+    ``standings=None`` defers to the runtime scope (``collect_standings``);
+    an explicit True/False overrides it (manual admin trigger). The scope's
+    ``collect_games``/``collect_clubs`` flags gate what gets fetched at all —
+    with both off the games feed is never requested, so the backend does not
+    pull data nobody asked for.
     """
     if day is None:
         day = dt.datetime.now(dt.UTC).date().isoformat()
@@ -84,8 +91,11 @@ async def collect(day: str | None = None, standings: bool = True) -> dict:
 
     session = get_session()
     try:
+        scope = get_scope(session)
+        if standings is None:
+            standings = scope["collect_standings"]
         for source in sources:
-            await _collect_one(session, source, day, standings, summary)
+            await _collect_one(session, source, day, standings, summary, scope)
     finally:
         session.close()
 
@@ -97,7 +107,8 @@ def _supported(source: Source) -> list[str]:
     return sorted(l.id for l in CATALOG.all if source.supports(l.id))
 
 
-async def _collect_one(session: Session, source: Source, day: str, standings: bool, summary: dict) -> None:
+async def _collect_one(session: Session, source: Source, day: str, standings: bool,
+                       summary: dict, scope: dict[str, bool]) -> None:
     """Fetch + persist one source; its failures stay inside this call."""
     # pre-check: honour an active block from an earlier pass
     state = session.get(models.SourceState, source.name)
@@ -109,14 +120,20 @@ async def _collect_one(session: Session, source: Source, day: str, standings: bo
 
     source_warnings: list[str] = []
     blocked = False
-    try:
-        result = await source.fetch(_supported(source), day)
-        summary["games_written"] += persist(session, result)
-        source_warnings.extend(result.warnings)
-    except SourceBlockedError as exc:
-        blocked = True
-        source_warnings.append(f"blocked: {exc}")
-        summary["warnings"].append(f"{source.name} blocked: {exc}")
+    if scope["collect_games"] or scope["collect_clubs"]:
+        try:
+            result = await source.fetch(_supported(source), day)
+            summary["games_written"] += persist(
+                session, result,
+                games=scope["collect_games"], clubs=scope["collect_clubs"],
+            )
+            source_warnings.extend(result.warnings)
+        except SourceBlockedError as exc:
+            blocked = True
+            source_warnings.append(f"blocked: {exc}")
+            summary["warnings"].append(f"{source.name} blocked: {exc}")
+    # else: scope says neither games nor clubs are wanted — do not fetch the
+    # games feed at all; standings (if on) still run below.
 
     if standings and not blocked:
         for league_id in _supported(source):

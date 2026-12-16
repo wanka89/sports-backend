@@ -82,3 +82,65 @@ class CollectSummary(BaseModel):
     games_written: int
     standings_written: int
     warnings: list[str]
+
+
+class ProviderStatusOut(BaseModel):
+    """One source's bookkeeping row as the UI shows it."""
+
+    name: str
+    enabled: bool            # in enabled_providers config
+    last_ok_ms: int = 0      # 0 = never had a successful pass
+    last_error: str | None = None
+    blocked_until_ms: int = 0
+    blocked: bool = False    # 403/429 cooldown still active
+
+
+class SettingsOut(BaseModel):
+    """Config summary for the admin UI (read-only view of the .env-driven settings)."""
+
+    enabled_providers: list[str]
+    scheduler_enabled: bool
+    live_poll_seconds: int
+    scheduled_poll_seconds: int
+    history_poll_seconds: int
+    provider_call_interval_seconds: float
+    provider_block_seconds: int
+    http_timeout_seconds: float
+    max_response_bytes: int
+
+
+class StatusOut(BaseModel):
+    """Everything the dashboard's overview page needs in one call."""
+
+    status: str
+    db_ok: bool
+    league_count: int
+    games: int
+    clubs: int
+    standings_rows: int
+    providers: list[ProviderStatusOut]
+    settings: SettingsOut
+
+
+class RuntimeScopeOut(BaseModel):
+    """What the collector is allowed to fetch (runtime toggles in the DB)."""
+
+    collect_games: bool
+    collect_standings: bool
+    collect_clubs: bool
+
+
+class AdminSettingsOut(BaseModel):
+    """The settings page payload: live scope + defaults + read-only .env view."""
+
+    scope: RuntimeScopeOut
+    defaults: RuntimeScopeOut
+    env: SettingsOut
+
+
+class ScopeUpdate(BaseModel):
+    """Partial update for PUT /admin/settings; None = leave as-is."""
+
+    collect_games: bool | None = None
+    collect_standings: bool | None = None
+    collect_clubs: bool | None = None

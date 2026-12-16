@@ -20,7 +20,9 @@ import logging
 import time
 
 from app.config import get_settings
+from app.db import get_session
 from app.services import collector
+from app.services.runtime_settings import get_scope
 
 log = logging.getLogger(__name__)
 
@@ -50,11 +52,18 @@ class CollectionScheduler:
     async def _perform(self, name: str) -> None:
         today = dt.datetime.now(dt.UTC).date()
         if name == "live":
-            days, standings = [today], False
+            days, wants_standings = [today], False
         elif name == "scheduled":
-            days, standings = [today, today + dt.timedelta(days=1)], True
+            days, wants_standings = [today, today + dt.timedelta(days=1)], True
         else:  # history
-            days, standings = [today - dt.timedelta(days=1)], False
+            days, wants_standings = [today - dt.timedelta(days=1)], False
+        # the runtime scope can veto standings globally (admin "не надо таблиц")
+        session = get_session()
+        try:
+            standings_on = get_scope(session)["collect_standings"]
+        finally:
+            session.close()
+        standings = wants_standings and standings_on
         for day in days:
             summary = await collector.collect(day=day.isoformat(), standings=standings)
             log.info(
