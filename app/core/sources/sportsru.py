@@ -18,7 +18,6 @@ without side effects.
 """
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
 
 import httpx
@@ -26,8 +25,10 @@ import httpx
 from app.config import get_settings
 from app.core.sources.base import (
     GameRecord,
+    RateLimiter,
     SideRecord,
     Source,
+    SourceBlockedError,
     SourceResult,
     StandingRow,
     StandingTable,
@@ -35,6 +36,16 @@ from app.core.sources.base import (
 
 ENDPOINT = "https://www.sports.ru/gql/graphql/"
 PROVIDER = "sportsru"
+
+#: one limiter per endpoint, shared by every SportsRuSource instance
+_limiter: RateLimiter | None = None
+
+
+def _get_limiter() -> RateLimiter:
+    global _limiter
+    if _limiter is None:
+        _limiter = RateLimiter(get_settings().provider_call_interval_seconds)
+    return _limiter
 
 #: sports.ru tournament slug -> catalog league id (``app.core.leagues``).
 SLUG_TO_LEAGUE: dict[str, str] = {
@@ -330,10 +341,12 @@ class SportsRuSource(Source):
 
     name = PROVIDER
 
-    def __init__(self, timeout: float | None = None, user_agent: str | None = None):
+    def __init__(self, timeout: float | None = None, user_agent: str | None = None,
+                 transport: httpx.AsyncBaseTransport | None = None):
         settings = get_settings()
         self._timeout = timeout or settings.http_timeout_seconds
         self._user_agent = user_agent or settings.user_agent
+        self._transport = transport  # tests inject MockTransport here
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -344,10 +357,16 @@ class SportsRuSource(Source):
         }
 
     async def _post(self, query: str, variables: dict) -> dict:
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        await _get_limiter().wait()  # stage-4 politeness: min gap between calls
+        async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
             resp = await client.post(ENDPOINT, json={"query": query, "variables": variables},
                                      headers=self._headers())
+            if resp.status_code in (403, 429):
+                raise SourceBlockedError(resp.status_code, PROVIDER)
             resp.raise_for_status()
+            limit = get_settings().max_response_bytes
+            if len(resp.content) > limit:
+                raise RuntimeError(f"response too large: {len(resp.content)} > {limit}")
             payload = resp.json()
         if payload.get("errors"):
             raise RuntimeError(f"GraphQL errors: {payload['errors'][:1]}")
@@ -376,6 +395,8 @@ class SportsRuSource(Source):
                     Q_HOCKEY_BYDATE, {"filter": {"date": day, "sports": ["TEASER_ICEHOCKEY"]}}
                 )
                 result.games.extend(parse_hockey_bydate(payload, day, slug_to_league))
+            except SourceBlockedError:
+                raise  # blocking is pass-level: the collector must record it
             except Exception as exc:  # noqa: BLE001 - one broken league must not sink the pass
                 result.warnings.append(f"hockey byDate failed: {exc!r}")
 
@@ -384,9 +405,10 @@ class SportsRuSource(Source):
             try:
                 payload = await self._post(Q_SOCCER_TEASER, {"tournamentId": slug})
                 result.games.extend(parse_soccer_teaser(payload, day, league_id))
+            except SourceBlockedError:
+                raise
             except Exception as exc:  # noqa: BLE001 - degrade to warning, keep going
                 result.warnings.append(f"{league_id} teaser failed: {exc!r}")
-            await asyncio.sleep(0.25)  # be polite to the endpoint
 
         return result
 
@@ -398,6 +420,8 @@ class SportsRuSource(Source):
         query, sport = (Q_SOCCER_STANDINGS, "soccer") if league_id.startswith("soccer/") else (Q_HOCKEY_STANDINGS, "hockey")
         try:
             payload = await self._post(query, {"tournamentId": slug})
+        except SourceBlockedError:
+            raise
         except Exception:  # noqa: BLE001 - unreachable source == None table, never a crash
             return None
         parser = parse_soccer_standings if sport == "soccer" else parse_hockey_standings

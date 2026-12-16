@@ -151,7 +151,6 @@ def test_admin_collect_endpoint(tmp_path, monkeypatch):
             return _standings_table("2026/2027")
 
     monkeypatch.setattr(collector, "get_source", lambda: FakeSource())
-    monkeypatch.setattr(collector, "_CALL_SPACING_S", 0)
 
     with TestClient(app) as client:
         resp = client.post("/admin/collect", params={"day": "2026-12-16"})

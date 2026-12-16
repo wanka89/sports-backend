@@ -1,20 +1,30 @@
 """FastAPI application entrypoint."""
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.api.admin import router as admin_router
 from app.api.routes import router
+from app.config import get_settings
 from app.db import init_db
+from app.services.scheduler import CollectionScheduler
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    # Scheduler wiring lands in a later stage; for now just ensure the DB exists.
+    task = None
+    if get_settings().scheduler_enabled:
+        task = asyncio.create_task(CollectionScheduler().run(), name="collection-scheduler")
     yield
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(

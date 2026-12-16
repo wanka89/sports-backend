@@ -9,7 +9,42 @@ lets us mix "old" providers with new custom parsers behind one interface.
 from __future__ import annotations
 
 import abc
+import asyncio
+import time
 from dataclasses import dataclass, field
+
+
+class SourceBlockedError(RuntimeError):
+    """Provider answered 403/429 — back off for a long time (stage-4 rule: ≥1 h).
+
+    Raised by sources on throttle responses; the collector records the block
+    in ``SourceState`` and every later pass short-circuits until it expires.
+    """
+
+    def __init__(self, status_code: int, provider: str = ""):
+        super().__init__(f"{provider or 'source'} blocked with HTTP {status_code}")
+        self.status_code = status_code
+
+
+class RateLimiter:
+    """Serialises async calls to at most one per ``interval`` seconds.
+
+    All calls to the same endpoint share one instance; concurrent callers
+    queue on the internal lock instead of stampeding the provider.
+    """
+
+    def __init__(self, interval_s: float):
+        self._interval = float(interval_s)
+        self._last = 0.0
+        self._lock = asyncio.Lock()
+
+    async def wait(self) -> None:
+        async with self._lock:
+            now = time.monotonic()
+            delta = now - self._last
+            if delta < self._interval:
+                await asyncio.sleep(self._interval - delta)
+            self._last = time.monotonic()
 
 
 @dataclass

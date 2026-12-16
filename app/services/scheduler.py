@@ -1,0 +1,83 @@
+"""Background collection scheduler.
+
+Three cadences, all in seconds (from settings):
+
+* ``live``      — today's games, no standings. Keeps in-progress scores fresh.
+* ``scheduled`` — today **and tomorrow's** games + standings refresh, so the
+  frontend always has an upcoming calendar and up-to-date tables.
+* ``history``   — yesterday's games, picking up final scores once matches end.
+
+The loop is deliberately simple: one task, 1 s tick, passes run sequentially.
+Rate limiting and 403/429 blocking live in the source/collector, so a
+throttled provider is recorded once and every later pass short-circuits —
+the scheduler itself needs no backoff logic.
+"""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import logging
+import time
+
+from app.config import get_settings
+from app.services import collector
+
+log = logging.getLogger(__name__)
+
+#: pass names in run order; history uses a day in the past
+PASSES = ("live", "scheduled", "history")
+
+
+class CollectionScheduler:
+    def __init__(self, *, tick_s: float = 1.0,
+                 intervals: dict[str, float] | None = None):
+        settings = get_settings()
+        self._tick_s = tick_s
+        self._intervals = intervals or {
+            "live": settings.live_poll_seconds,
+            "scheduled": settings.scheduled_poll_seconds,
+            "history": settings.history_poll_seconds,
+        }
+        self._last_run: dict[str, float] = {}  # monotonic clock, -inf = never
+
+    def due(self, now: float) -> list[str]:
+        """Passes whose interval has elapsed at ``now`` (monotonic seconds)."""
+        return [
+            name for name in PASSES
+            if now - self._last_run.get(name, -float("inf")) >= self._intervals.get(name, 0.0)
+        ]
+
+    async def _perform(self, name: str) -> None:
+        today = dt.datetime.now(dt.UTC).date()
+        if name == "live":
+            days, standings = [today], False
+        elif name == "scheduled":
+            days, standings = [today, today + dt.timedelta(days=1)], True
+        else:  # history
+            days, standings = [today - dt.timedelta(days=1)], False
+        for day in days:
+            summary = await collector.collect(day=day.isoformat(), standings=standings)
+            log.info(
+                "scheduler %s pass day=%s games=%d standings=%d warnings=%d",
+                name, day.isoformat(), summary["games_written"],
+                summary["standings_written"], len(summary["warnings"]),
+            )
+
+    async def _tick(self, now: float | None = None) -> list[str]:
+        """Run every due pass; returns the pass names that fired. Testable core."""
+        now = time.monotonic() if now is None else now
+        fired: list[str] = []
+        for name in self.due(now):
+            self._last_run[name] = now  # claim before the (slow) pass runs
+            await self._perform(name)
+            fired.append(name)
+        return fired
+
+    async def run(self) -> None:
+        """The lifespan task: tick forever, never die on a bad pass."""
+        while True:
+            await asyncio.sleep(self._tick_s)
+            try:
+                await self._tick()
+            except Exception:
+                log.exception("collection pass failed")

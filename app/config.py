@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     # the rest stay defined but off until wired.
     enabled_providers: str = "sportsru"
 
+    # Provider politeness (stage-4 rules)
+    provider_call_interval_seconds: float = 5.0   # min gap between endpoint calls
+    provider_block_seconds: int = 3600            # 403/429 -> block this long
+    max_response_bytes: int = 4_000_000           # reject pathological payloads
+
+    # Background scheduler
+    scheduler_enabled: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:
