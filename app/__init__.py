@@ -1,0 +1,1 @@
+"""sports-backend application package."""

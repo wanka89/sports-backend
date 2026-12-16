@@ -1,0 +1,132 @@
+"""SQLAlchemy 2.0 models for the sports backend.
+
+The shapes mirror the Android app's core model (Game / Side / League) but are
+normalised for storage: clubs are canonical entities with one row per
+provider-specific identity, so the same club coming from ESPN, Championat or
+sports.ru collapses to a single record with artwork.
+"""
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# Game lifecycle, same three states the frontend already understands.
+PRE = "pre"   # scheduled, not started
+LIVE = "live"  # in progress
+POST = "post"  # finished
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _now_ms() -> int:
+    return int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000)
+
+
+class League(Base):
+    """A competition, keyed by a stable ``sport/slug`` id (e.g. ``soccer/rus.1``)."""
+
+    __tablename__ = "leagues"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    sport: Mapped[str] = mapped_column(String)          # soccer, hockey, basketball, ...
+    group: Mapped[str] = mapped_column(String, default="")
+    country: Mapped[str | None] = mapped_column(String, nullable=True)  # comma-separated ISO-2 list; None = global
+    on_by_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    home_first: Mapped[bool] = mapped_column(Boolean, default=True)
+    event: Mapped[bool] = mapped_column(Boolean, default=False)  # no teams: F1, UFC, tennis
+    source_hint: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    games: Mapped[list["Game"]] = relationship(back_populates="league")
+
+
+class Club(Base):
+    """A canonical team / fighter / nation. Identity is decoupled from any one source."""
+
+    __tablename__ = "clubs"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    short_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    logo_url: Mapped[str | None] = mapped_column(String, nullable=True)
+    updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
+
+    identities: Mapped[list["ClubIdentity"]] = relationship(
+        back_populates="club", cascade="all, delete-orphan"
+    )
+
+
+class ClubIdentity(Base):
+    """One source's view of a club: its id and the name the feed writes it as."""
+
+    __tablename__ = "club_identities"
+    __table_args__ = (UniqueConstraint("provider", "provider_id", name="uq_provider_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    club_id: Mapped[str] = mapped_column(ForeignKey("clubs.id", ondelete="cascade"))
+    provider: Mapped[str] = mapped_column(String)  # espn, championat, sportsru, matchtv, ...
+    provider_id: Mapped[str] = mapped_column(String)
+    provider_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    logo_url: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    club: Mapped["Club"] = relationship(back_populates="identities")
+
+
+class Game(Base):
+    """A match / session / fight card, with its two sides and live score."""
+
+    __tablename__ = "games"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # namespaced source id
+    league_id: Mapped[str] = mapped_column(ForeignKey("leagues.id"))
+    source: Mapped[str] = mapped_column(String)  # which provider produced this row
+    start_ms: Mapped[int] = mapped_column(Integer)  # UTC epoch millis
+    end_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    state: Mapped[str] = mapped_column(String)  # pre / live / post
+    status_text: Mapped[str | None] = mapped_column(String, nullable=True)
+    title: Mapped[str] = mapped_column(String)
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    time_valid: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    home_club_id: Mapped[str | None] = mapped_column(ForeignKey("clubs.id"), nullable=True)
+    away_club_id: Mapped[str | None] = mapped_column(ForeignKey("clubs.id"), nullable=True)
+    home_score: Mapped[str | None] = mapped_column(String, nullable=True)
+    away_score: Mapped[str | None] = mapped_column(String, nullable=True)
+    winner: Mapped[str | None] = mapped_column(String, nullable=True)  # home / away / None
+    updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
+
+    league: Mapped["League"] = relationship(back_populates="games")
+
+
+class Standing(Base):
+    """One row of a league standings table for a season."""
+
+    __tablename__ = "standings"
+    __table_args__ = (UniqueConstraint("league_id", "season", "club_id", name="uq_stand_row"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    league_id: Mapped[str] = mapped_column(ForeignKey("leagues.id"))
+    season: Mapped[str] = mapped_column(String)
+    club_id: Mapped[str] = mapped_column(ForeignKey("clubs.id"))
+    position: Mapped[int] = mapped_column(Integer)
+    played: Mapped[int] = mapped_column(Integer, default=0)
+    won: Mapped[int] = mapped_column(Integer, default=0)
+    drawn: Mapped[int] = mapped_column(Integer, default=0)
+    lost: Mapped[int] = mapped_column(Integer, default=0)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
+
+
+class SourceState(Base):
+    """Bookkeeping per source: last success, backoff, etc."""
+
+    __tablename__ = "source_state"
+
+    provider: Mapped[str] = mapped_column(String, primary_key=True)
+    last_ok_ms: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    blocked_until_ms: Mapped[int] = mapped_column(Integer, default=0)

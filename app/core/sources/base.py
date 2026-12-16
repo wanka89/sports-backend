@@ -1,0 +1,89 @@
+"""Source abstraction.
+
+Every data provider (the sports.ru page parser now, ESPN/Championat/MatchTV/
+KHL/NHL later) implements :class:`Source` and returns normalised records. The
+collector turns those into DB rows, so a provider never touches SQLAlchemy and
+the API never talks to a provider directly. This keeps sources swappable and
+lets us mix "old" providers with new custom parsers behind one interface.
+"""
+from __future__ import annotations
+
+import abc
+from dataclasses import dataclass, field
+
+
+@dataclass
+class SideRecord:
+    """One side of a match as the provider writes it.
+
+    ``provider``/``provider_id`` locate the club across sources; ``name`` and
+    ``logo_url`` feed the canonical club and its artwork.
+    """
+
+    provider: str
+    provider_id: str | None
+    name: str
+    short_name: str | None = None
+    logo_url: str | None = None
+    score: str | None = None
+    winner: bool = False
+
+
+@dataclass
+class GameRecord:
+    """A normalised match/session produced by a source for one day."""
+
+    id: str                 # namespaced, unique: "<provider>:<sport>:<provider id>"
+    league_id: str          # must exist in the LeagueCatalog
+    source: str             # provider name
+    start_ms: int           # UTC epoch millis
+    state: str              # "pre" | "live" | "post"
+    end_ms: int | None = None
+    status_text: str | None = None
+    title: str = ""
+    home: SideRecord | None = None
+    away: SideRecord | None = None
+    all_day: bool = False
+    time_valid: bool = True
+
+
+@dataclass
+class ClubRecord:
+    """A club identity discovered by a source (even with no game attached)."""
+
+    provider: str
+    provider_id: str
+    name: str
+    short_name: str | None = None
+    logo_url: str | None = None
+
+
+@dataclass
+class SourceResult:
+    """What a single provider fetch produced."""
+
+    provider: str
+    games: list[GameRecord] = field(default_factory=list)
+    clubs: list[ClubRecord] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+class Source(abc.ABC):
+    """Base contract for a data provider."""
+
+    #: unique machine name, used as the ``source``/``provider`` key
+    name: str = ""
+
+    @abc.abstractmethod
+    async def fetch(self, leagues: list[str], day: str) -> SourceResult:
+        """Return games (and any club identities) for ``day`` across ``leagues``.
+
+        ``day`` is an ISO date ``YYYY-MM-DD``. Implementations must be resilient:
+        a malformed or empty answer yields an empty :class:`SourceResult`, never
+        an exception that aborts the whole collection pass.
+        """
+        raise NotImplementedError
+
+    #: leagues this provider can serve; None = "whatever the catalog has"
+    def supports(self, league_id: str) -> bool:
+        return True
