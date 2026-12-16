@@ -6,5 +6,7 @@ from app.core.sources.base import (  # noqa: F401
     SideRecord,
     Source,
     SourceResult,
+    StandingRow,
+    StandingTable,
 )
-from app.core.sources.sportsru import SportsRuSource, StandingTable  # noqa: F401
+from app.core.sources.sportsru import SportsRuSource  # noqa: F401

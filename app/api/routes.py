@@ -91,7 +91,10 @@ def league_games(
 ):
     if CATALOG.by_id(league_id) is None:
         raise HTTPException(404, f"Unknown league '{league_id}'")
-    start_ms, end_ms = _day_bounds(date)
+    try:
+        start_ms, end_ms = _day_bounds(date)
+    except ValueError:
+        raise HTTPException(400, f"Invalid date '{date}', expected YYYY-MM-DD")
     session = _session()
     games = (
         session.query(models.Game)
@@ -104,6 +107,16 @@ def league_games(
     return [_game_out(session, g) for g in games]
 
 
+def _latest_season(session: Session, league_id: str) -> str | None:
+    """Highest season key stored for a league (keys are year-range strings)."""
+    seasons = [
+        s for (s,) in session.query(models.Standing.season)
+        .filter(models.Standing.league_id == league_id)
+        .distinct()
+    ]
+    return max(seasons) if seasons else None
+
+
 @router.get("/leagues/standings", response_model=list[StandingOut])
 def league_standings(
     league_id: str = Query(..., description="League id, e.g. soccer/rus.1"),
@@ -112,10 +125,17 @@ def league_standings(
     if CATALOG.by_id(league_id) is None:
         raise HTTPException(404, f"Unknown league '{league_id}'")
     session = _session()
-    q = session.query(models.Standing).filter(models.Standing.league_id == league_id)
-    if season:
-        q = q.filter(models.Standing.season == season)
-    rows = q.order_by(models.Standing.position).all()
+    if not season:
+        season = _latest_season(session, league_id)
+        if season is None:
+            return []
+    rows = (
+        session.query(models.Standing)
+        .filter(models.Standing.league_id == league_id)
+        .filter(models.Standing.season == season)
+        .order_by(models.Standing.position)
+        .all()
+    )
     out = []
     for r in rows:
         name, _, logo = _club_name(session, r.club_id)
@@ -124,6 +144,8 @@ def league_standings(
                 league_id=r.league_id, season=r.season, position=r.position,
                 club_id=r.club_id, club_name=name or "", logo_url=logo,
                 played=r.played, won=r.won, drawn=r.drawn, lost=r.lost, points=r.points,
+                goals_for=r.goals_for, goals_against=r.goals_against,
+                conference=r.conference, division=r.division, division_rank=r.division_rank,
             )
         )
     return out

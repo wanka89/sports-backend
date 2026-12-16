@@ -118,6 +118,11 @@ class Standing(Base):
     drawn: Mapped[int] = mapped_column(Integer, default=0)
     lost: Mapped[int] = mapped_column(Integer, default=0)
     points: Mapped[int] = mapped_column(Integer, default=0)
+    goals_for: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    goals_against: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    conference: Mapped[str | None] = mapped_column(String, nullable=True)  # hockey: Запад/Восток
+    division: Mapped[str | None] = mapped_column(String, nullable=True)    # hockey: division name
+    division_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
 
 

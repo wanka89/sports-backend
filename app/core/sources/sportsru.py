@@ -20,12 +20,18 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-from dataclasses import dataclass, field
 
 import httpx
 
 from app.config import get_settings
-from app.core.sources.base import GameRecord, SideRecord, Source, SourceResult
+from app.core.sources.base import (
+    GameRecord,
+    SideRecord,
+    Source,
+    SourceResult,
+    StandingRow,
+    StandingTable,
+)
 
 ENDPOINT = "https://www.sports.ru/gql/graphql/"
 PROVIDER = "sportsru"
@@ -77,17 +83,18 @@ Q_SOCCER_TEASER = """query soccerTeaser($tournamentId: ID!) { statQueries { foot
       }
     } } } }"""
 
-# Football standings: current season, regular stage, overall table.
+# Football standings: current season, regular stage, overall table (with club logos).
 Q_SOCCER_STANDINGS = """query standings($tournamentId: ID!) { statQueries { football { tournament(id: $tournamentId) { currentSeason {
       id name year
-      stages { name type active teamStanding { total { rank team { id name }
+      stages { name type active teamStanding { total { rank team { id name normal: logotype(input: { resize: SIZE_32_32, multi: X1, ext: WEBP }) { url } }
   played win draw loss goalsFor goalsAgainst goalDiff points } } } } } } } }"""
 
-# Hockey standings: per-conference rankings with division detail.
+# Hockey standings: per-conference rankings with division detail (with club logos).
 Q_HOCKEY_STANDINGS = """query standings($tournamentId: ID!) { statQueries { hockey { tournament(id: $tournamentId) { currentSeason {
       id name
       ranking { conferenceName divisions { name } teamStandings {
-        team { id name } conference division divisionRank conferenceRank divisionSeed conferenceSeed
+        team { id name normal: logotype(input: { resize: SIZE_32_32, multi: X1, ext: WEBP }) { url } }
+        conference division divisionRank conferenceRank divisionSeed conferenceSeed
         matchesPlayed wins loses points goalsFor goalsAgainst overtimeWins overtimeLosses
         shootoutWins shootoutLosses clinchStatus winPercentage } } } } } } }"""
 
@@ -116,34 +123,6 @@ _STATUS_TEXT_RU = {
 
 # sports.ru hockey period codes -> short display labels.
 _PERIOD_LABEL = {"PERIOD_1": "П1", "PERIOD_2": "П2", "PERIOD_3": "П3", "PERIOD_4": "П4", "PERIOD_5": "П5"}
-
-
-@dataclass
-class StandingRow:
-    """One league-table row normalised from sports.ru standings."""
-
-    league_id: str
-    season: str
-    provider_id: str | None
-    name: str
-    position: int
-    played: int = 0
-    won: int = 0
-    drawn: int = 0
-    lost: int = 0
-    points: int = 0
-    goals_for: int | None = None
-    goals_against: int | None = None
-    conference: str | None = None   # hockey: Запад/Восток
-    division: str | None = None     # hockey: дивизион
-    division_rank: int | None = None
-
-
-@dataclass
-class StandingTable:
-    league_id: str
-    season: str
-    rows: list[StandingRow] = field(default_factory=list)
 
 
 def _stamp_to_ms(stamp: int | None) -> int | None:
@@ -281,10 +260,12 @@ def parse_soccer_standings(payload: dict, league_id: str) -> StandingTable | Non
                 team = row.get("team") or {}
                 table.rows.append(
                     StandingRow(
+                        provider=PROVIDER,
                         league_id=league_id,
                         season=season_key,
                         provider_id=team.get("id"),
                         name=team.get("name") or "",
+                        logo_url=(team.get("normal") or {}).get("url"),
                         position=int(row.get("rank") or 0),
                         played=int(row.get("played") or 0),
                         won=int(row.get("win") or 0),
@@ -314,10 +295,12 @@ def parse_hockey_standings(payload: dict, league_id: str) -> StandingTable | Non
         for row in conf.get("teamStandings") or []:
             team = row.get("team") or {}
             sr = StandingRow(
+                provider=PROVIDER,
                 league_id=league_id,
                 season=season_key,
                 provider_id=team.get("id"),
                 name=team.get("name") or "",
+                logo_url=(team.get("normal") or {}).get("url"),
                 position=0,  # assigned after sorting
                 played=int(row.get("matchesPlayed") or 0),
                 won=int(row.get("wins") or 0),

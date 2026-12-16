@@ -12,7 +12,7 @@ import datetime as dt
 from sqlalchemy.orm import Session
 
 from app.core import models
-from app.core.sources.base import SideRecord, SourceResult
+from app.core.sources.base import SideRecord, SourceResult, StandingTable
 
 
 def _now_ms() -> int:
@@ -110,5 +110,53 @@ def persist(session: Session, result: SourceResult) -> int:
             ),
         )
 
+    session.commit()
+    return written
+
+
+def persist_standings(session: Session, table: StandingTable) -> int:
+    """Replace the stored table for one (league, season) with ``table``.
+
+    Delete-and-insert keeps the write idempotent and drops clubs that left
+    the table (transfers, relegations) without extra bookkeeping. Club
+    identities resolve through the same ``_resolve_club`` as games, so a club
+    appearing in both games and standings is one record with artwork.
+    """
+    (
+        session.query(models.Standing)
+        .filter_by(league_id=table.league_id, season=table.season)
+        .delete()
+    )
+    written = 0
+    for row in table.rows:
+        club_id = _resolve_club(
+            session,
+            SideRecord(
+                provider=row.provider,
+                provider_id=row.provider_id,
+                name=row.name,
+                logo_url=row.logo_url,
+            ),
+        )
+        session.add(
+            models.Standing(
+                league_id=table.league_id,
+                season=table.season,
+                club_id=club_id,
+                position=row.position,
+                played=row.played,
+                won=row.won,
+                drawn=row.drawn,
+                lost=row.lost,
+                points=row.points,
+                goals_for=row.goals_for,
+                goals_against=row.goals_against,
+                conference=row.conference,
+                division=row.division,
+                division_rank=row.division_rank,
+                updated_ms=_now_ms(),
+            )
+        )
+        written += 1
     session.commit()
     return written

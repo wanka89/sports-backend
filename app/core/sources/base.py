@@ -59,6 +59,42 @@ class ClubRecord:
 
 
 @dataclass
+class StandingRow:
+    """One league-table row normalised from a source.
+
+    ``provider``/``provider_id`` identify the club the same way as
+    :class:`SideRecord`, so standings and games share one club identity.
+    """
+
+    provider: str
+    league_id: str
+    season: str
+    provider_id: str | None
+    name: str
+    position: int = 0
+    played: int = 0
+    won: int = 0
+    drawn: int = 0
+    lost: int = 0
+    points: int = 0
+    goals_for: int | None = None
+    goals_against: int | None = None
+    conference: str | None = None   # hockey: conference name (Запад/Восток)
+    division: str | None = None     # hockey: division name
+    division_rank: int | None = None
+    logo_url: str | None = None     # club artwork, when the source provides it
+
+
+@dataclass
+class StandingTable:
+    """A full league table snapshot for one season."""
+
+    league_id: str
+    season: str
+    rows: list[StandingRow] = field(default_factory=list)
+
+
+@dataclass
 class SourceResult:
     """What a single provider fetch produced."""
 
@@ -83,6 +119,13 @@ class Source(abc.ABC):
         an exception that aborts the whole collection pass.
         """
         raise NotImplementedError
+
+    async def fetch_standings(self, league_id: str) -> StandingTable | None:
+        """Current-season standings table for one league, or ``None``.
+
+        Default is "not available"; sources with table data override it.
+        """
+        return None
 
     #: leagues this provider can serve; None = "whatever the catalog has"
     def supports(self, league_id: str) -> bool:

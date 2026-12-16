@@ -61,9 +61,24 @@ class StandingOut(BaseModel):
     drawn: int
     lost: int
     points: int
+    goals_for: int | None = None
+    goals_against: int | None = None
+    conference: str | None = None   # hockey only
+    division: str | None = None     # hockey only
+    division_rank: int | None = None
 
 
 class HealthOut(BaseModel):
     status: str
     db_ok: bool
     providers: list[str]
+
+
+class CollectSummary(BaseModel):
+    """What one manual/scheduled collection pass wrote."""
+
+    day: str
+    leagues: list[str]
+    games_written: int
+    standings_written: int
+    warnings: list[str]
