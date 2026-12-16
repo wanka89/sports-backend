@@ -19,13 +19,25 @@ def _now_ms() -> int:
     return int(dt.datetime.now(dt.UTC).timestamp() * 1000)
 
 
-def _resolve_club(session: Session, side: SideRecord) -> str:
-    """Find or create the canonical club for one side; return its id."""
+def _resolve_club(session: Session, side: SideRecord,
+                  cache: dict[tuple[str, str], str] | None = None) -> str:
+    """Find or create the canonical club for one side; return its id.
+
+    The session runs with ``autoflush=False``, so pending clubs are invisible
+    to queries: without ``cache``, one result containing the same club twice
+    (a club playing two games a day, standings after games) would create two
+    Club rows with the same id and fail the commit. The caller passes one
+    cache dict per result.
+    """
     if not side.provider_id:
         # Fighters/nations without a provider id: key on the name.
         provider_id = side.name.strip().lower()
     else:
         provider_id = side.provider_id
+    if cache is not None:
+        key = (side.provider, provider_id)
+        if key in cache:
+            return cache[key]
 
     identity = (
         session.query(models.ClubIdentity)
@@ -35,6 +47,8 @@ def _resolve_club(session: Session, side: SideRecord) -> str:
     if identity is not None:
         identity.provider_name = side.name or identity.provider_name
         identity.logo_url = side.logo_url or identity.logo_url
+        if cache is not None:
+            cache[(side.provider, provider_id)] = identity.club_id
         return identity.club_id
 
     club_id = f"{side.provider}:{provider_id}"
@@ -58,6 +72,8 @@ def _resolve_club(session: Session, side: SideRecord) -> str:
             logo_url=side.logo_url,
         )
     )
+    if cache is not None:
+        cache[(side.provider, provider_id)] = club_id
     return club_id
 
 
@@ -77,10 +93,11 @@ def persist(session: Session, result: SourceResult, *, games: bool = True, clubs
     source. Returns the number of games written.
     """
     written = 0
+    cache: dict[tuple[str, str], str] = {}
     if games:
         for g in result.games:
-            home_id = _resolve_club(session, g.home) if g.home else None
-            away_id = _resolve_club(session, g.away) if g.away else None
+            home_id = _resolve_club(session, g.home, cache) if g.home else None
+            away_id = _resolve_club(session, g.away, cache) if g.away else None
 
             existing = session.get(models.Game, g.id)
             game = existing or models.Game(id=g.id, league_id=g.league_id, source=g.source)
@@ -108,7 +125,8 @@ def persist(session: Session, result: SourceResult, *, games: bool = True, clubs
         for c in result.clubs:
             _resolve_club(
                 session,
-                SideRecord(
+                cache=cache,
+                side=SideRecord(
                     provider=c.provider,
                     provider_id=c.provider_id,
                     name=c.name,
@@ -135,10 +153,12 @@ def persist_standings(session: Session, table: StandingTable) -> int:
         .delete()
     )
     written = 0
+    cache: dict[tuple[str, str], str] = {}
     for row in table.rows:
         club_id = _resolve_club(
             session,
-            SideRecord(
+            cache=cache,
+            side=SideRecord(
                 provider=row.provider,
                 provider_id=row.provider_id,
                 name=row.name,
