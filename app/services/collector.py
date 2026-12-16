@@ -18,7 +18,7 @@ from app.collect import persist, persist_standings
 from app.config import get_settings
 from app.core import models
 from app.core.leagues import CATALOG
-from app.core.sources import championat, matchtv, sportsru
+from app.core.sources import championat, espn, matchtv, sportsru
 from app.core.sources.base import Source, SourceBlockedError
 from app.db import get_session
 from app.services.runtime_settings import get_scope
@@ -28,6 +28,7 @@ _SOURCE_POOL: dict[str, type] = {
     "sportsru": sportsru.SportsRuSource,
     "championat": championat.ChampionatSource,
     "matchtv": matchtv.MatchtvSource,
+    "espn": espn.EspnSource,
 }
 
 

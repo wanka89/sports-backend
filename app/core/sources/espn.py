@@ -1,0 +1,388 @@
+"""ESPN provider.
+
+ESPN's public site API (``site.api.espn.com``) serves plain JSON with no auth
+and no cookie wall — unlike championat, nothing has to be reverse-engineered:
+
+* ``/apis/site/v2/sports/{sport}/{slug}/scoreboard?dates=YYYYMMDD`` — one
+  league's day: events with UTC timestamps, statuses (pre/in/post), competitor
+  scores, winners and club logos (``a.espncdn.com`` CDN). ESPN has no
+  sport-level scoreboard, so each league is its own request.
+* ``/apis/v2/sports/{sport}/{slug}/standings`` — the current-season table
+  (no ``season`` param needed: the API defaults to the live season and names
+  it in ``season.seasonYears``, e.g. "2026-27"). Hockey/basketball arrive as
+  conference children; soccer as a single season group. Baseball is the
+  exception: its seasons are single-year ("2026") and the default request
+  returns an off-season stub for the *next* year, so its table parses to
+  ``None`` until we revisit season selection for it.
+
+Catalog slugs are ESPN's own, so mapping is identity. Scope: only the leagues
+no other provider covers yet (see LEAGUE_TARGETS) — championat already fills
+the big football leagues, NHL and NBA, and game ids are provider-namespaced,
+so overlapping would double rows until the cross-provider merge stage lands.
+
+Season keys are normalised to the shared "2026/2027" form. Note ESPN numbers
+seasons inconsistently (soccer: start year, hockey: end year), but its
+``seasonYears`` field is always the "start-end" pair — that is what we anchor
+on, with the display name as fallback.
+
+All parsing is pure functions over the payload; tests run offline from saved
+fixtures with an injected ``MockTransport``.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+import httpx
+
+from app.config import get_settings
+from app.core.sources.base import (
+    GameRecord,
+    RateLimiter,
+    SideRecord,
+    Source,
+    SourceBlockedError,
+    SourceResult,
+    StandingRow,
+    StandingTable,
+)
+
+PROVIDER = "espn"
+BASE = "https://site.api.espn.com"
+SCOREBOARD_URL = BASE + "/apis/site/v2/sports/{sport}/{slug}/scoreboard?dates={yyyymmdd}"
+STANDINGS_URL = BASE + "/apis/v2/sports/{sport}/{slug}/standings"
+
+#: catalog league id -> (ESPN sport path, league slug). The catalog slugs are
+#: ESPN's own, so sport is the only real translation.
+#:
+#: Scope note: ESPN also serves the leagues championat already fills
+#: (eng.1/esp.1/ita.1/ger.1/fra.1/UCL/UEL/MLS, NHL, NBA) — while game ids are
+#: provider-namespaced and standings are delete-per-(league, season), running
+#: both sources on one league would double calendar rows and make standings
+#: flip-flop. Until the cross-provider merge stage (club aliases + per-league
+#: source priority) ESPN therefore only takes the leagues nobody else covers.
+LEAGUE_TARGETS: dict[str, tuple[str, str]] = {
+    "soccer/sco.1": ("soccer", "sco.1"),
+    "soccer/eng.2": ("soccer", "eng.2"),
+    "soccer/eng.fa": ("soccer", "eng.fa"),
+    "soccer/por.1": ("soccer", "por.1"),
+    "soccer/ned.1": ("soccer", "ned.1"),
+    "soccer/tur.1": ("soccer", "tur.1"),
+    "baseball/mlb": ("baseball", "mlb"),
+}
+
+#: one limiter shared by every EspnSource instance (stage-4 politeness)
+_limiter: RateLimiter | None = None
+
+
+def _get_limiter() -> RateLimiter:
+    global _limiter
+    if _limiter is None:
+        _limiter = RateLimiter(get_settings().provider_call_interval_seconds)
+    return _limiter
+
+
+_YEAR_RANGE_RE = re.compile(r"(\d{2,4})\s*[-/]\s*(\d{2,4})")
+
+
+def _season_key(season: dict | None) -> str | None:
+    """ESPN season -> shared "2026/2027" key.
+
+    ``seasonYears`` ("2026-27") is the reliable field; the display name
+    ("2026-27 English Premier League") is the fallback. Years may arrive
+    short ("27"), so both halves are expanded. ``season.year`` alone is
+    ambiguous (soccer = start year, hockey = end year) and is not used.
+    """
+    if not season:
+        return None
+    for candidate in (season.get("seasonYears") or "", season.get("displayName") or ""):
+        m = _YEAR_RANGE_RE.search(candidate)
+        if m:
+            def full(year: str) -> str:
+                return year if len(year) == 4 else f"20{year}"
+            return f"{full(m.group(1))}/{full(m.group(2))}"
+    return None
+
+
+def _state(state_name: str | None) -> str:
+    """ESPN status state -> our pre/live/post lifecycle.
+
+    ESPN uses "pre"/"in"/"post"; anything unknown (postponements, delays)
+    stays "pre" — never claim live/post on a guess.
+    """
+    if state_name == "in":
+        return "live"
+    if state_name == "post":
+        return "post"
+    return "pre"
+
+
+def _start_ms(iso: str | None) -> tuple[int | None, bool]:
+    """ESPN event date (UTC, "Z" suffix) -> (epoch millis, valid)."""
+    if not iso:
+        return None, False
+    try:
+        when = dt.datetime.fromisoformat(iso)  # py3.11+ parses the "Z" suffix
+    except ValueError:
+        return None, False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.UTC)
+    return int(when.timestamp() * 1000), True
+
+
+def _status_text(status: dict | None) -> str | None:
+    """Live clock text for an in-progress game, else ``None``.
+
+    The clock fields (``displayClock``/``period``) sit on the event status;
+    the lifecycle name/state sit one level down in ``status.type``.
+    Finished rows ("FT", "Final/OT") carry shortDetail but show no clock.
+    """
+    if not status:
+        return None
+    clock = (status.get("displayClock") or "").strip()
+    if clock and clock != "0:00":
+        period = status.get("period")
+        return f"P{period}, {clock}" if period else clock
+    return None
+
+
+def _side_record(comp: dict | None, with_score: bool) -> SideRecord | None:
+    """One competitor -> SideRecord (club identity + artwork, score optional)."""
+    if not comp:
+        return None
+    team = comp.get("team") or {}
+    score = comp.get("score")
+    return SideRecord(
+        provider=PROVIDER,
+        provider_id=str(team["id"]) if team.get("id") else None,
+        name=team.get("displayName") or team.get("name") or "",
+        logo_url=team.get("logo") or None,
+        score=str(score) if with_score and score not in (None, "") else None,
+        winner=bool(comp.get("winner")),
+    )
+
+
+def _to_game(event: dict, league_id: str) -> GameRecord | None:
+    """Map one scoreboard event to a GameRecord; ``None`` if unusable."""
+    comp = (event.get("competitions") or [{}])[0]
+    competitors = comp.get("competitors") or []
+    if len(competitors) < 2:
+        return None
+    status = event.get("status") or {}
+    state = _state((status.get("type") or {}).get("state"))
+    start_ms, time_valid = _start_ms(event.get("date") or comp.get("date"))
+    if start_ms is None:
+        return None
+
+    # Place sides by their homeAway flag; fall back to list order.
+    sides: dict[str, SideRecord | None] = {}
+    for side_comp in competitors:
+        slot = "home" if side_comp.get("homeAway") == "home" else "away"
+        side = _side_record(side_comp, with_score=(state != "pre"))
+        if sides.get(slot) is None:
+            sides[slot] = side
+    home = sides.get("home")
+    away = sides.get("away")
+    if home is None or away is None:
+        return None
+
+    return GameRecord(
+        id=f"{PROVIDER}:{league_id.split('/', 1)[0]}:{event.get('id')}",
+        league_id=league_id,
+        source=PROVIDER,
+        start_ms=start_ms,
+        state=state,
+        status_text=_status_text(status) if state == "live" else None,
+        title=event.get("name") or event.get("shortName") or "",
+        home=home,
+        away=away,
+        time_valid=time_valid,
+    )
+
+
+def parse_scoreboard(payload: dict, league_id: str) -> list[GameRecord]:
+    """Scoreboard JSON -> GameRecords for one league."""
+    games: list[GameRecord] = []
+    for event in payload.get("events") or []:
+        game = _to_game(event, league_id)
+        if game is not None:
+            games.append(game)
+    return games
+
+
+def _stat(stats: list[dict], name: str) -> int | None:
+    """Named stat of one standings entry as int, ``None`` when absent."""
+    for stat in stats or []:
+        if stat.get("name") == name:
+            try:
+                return int(stat.get("value"))
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def _rows_from_entries(entries: list[dict], league_id: str, season: str,
+                        conference: str | None) -> list[StandingRow]:
+    """Standings entries -> rows for one (sub)table, in listed order."""
+    sport = league_id.split("/", 1)[0]
+    rows: list[StandingRow] = []
+    for rank, entry in enumerate(entries, start=1):
+        team = entry.get("team") or {}
+        stats = entry.get("stats") or []
+        won = _stat(stats, "wins") or 0
+        lost = _stat(stats, "losses") or 0
+        played = _stat(stats, "gamesPlayed") or (won + lost)
+        # soccer tables count draws; hockey/basketball never do. ESPN calls
+        # soccer draws "ties".
+        drawn = _stat(stats, "ties") or 0
+        # pointsFor/pointsAgainst are goals for soccer/basketball, but points
+        # totals for hockey — only take them where they are goals.
+        goals_for = goals_against = None
+        if sport in ("soccer", "basketball"):
+            goals_for = _stat(stats, "pointsFor")
+            goals_against = _stat(stats, "pointsAgainst")
+        logos = team.get("logos") or []
+        logo = logos[0].get("href") if logos and isinstance(logos[0], dict) else None
+        rows.append(
+            StandingRow(
+                provider=PROVIDER,
+                league_id=league_id,
+                season=season,
+                provider_id=str(team["id"]) if team.get("id") else None,
+                name=team.get("displayName") or team.get("name") or "",
+                logo_url=logo,
+                position=rank,
+                played=played,
+                won=won,
+                drawn=drawn,
+                lost=lost,
+                points=_stat(stats, "points") or 0,
+                goals_for=goals_for,
+                goals_against=goals_against,
+                conference=conference,
+            )
+        )
+    return rows
+
+
+def parse_standings(payload: dict, league_id: str) -> StandingTable | None:
+    """Standings JSON -> StandingTable, or ``None`` when unparsable.
+
+    Soccer arrives as one season group under ``children`` (no conferences);
+    hockey/basketball as conference children, each a full table.
+    """
+    season = _season_key(payload.get("season"))
+    if not season:
+        return None
+    sport = league_id.split("/", 1)[0]
+
+    table = StandingTable(league_id=league_id, season=season)
+
+    root = payload.get("standings")
+    if root and root.get("entries"):  # flat table, no conference split
+        table.rows = _rows_from_entries(root["entries"], league_id, season, None)
+        return table or None
+
+    children = payload.get("children") or []
+    if sport == "soccer" and children:
+        entries = (children[0].get("standings") or {}).get("entries") or []
+        table.rows = _rows_from_entries(entries, league_id, season, None)
+        return table or None
+
+    for child in children:  # hockey/basketball: one child per conference
+        entries = (child.get("standings") or {}).get("entries") or []
+        if entries:
+            table.rows.extend(_rows_from_entries(entries, league_id, season, child.get("name")))
+
+    return table or None
+
+
+# ------------------------------------------------------------------------ source class
+
+
+class EspnSource(Source):
+    """ESPN site-API client: per-league scoreboard + current-season standings."""
+
+    name = PROVIDER
+
+    def __init__(self, timeout: float | None = None, user_agent: str | None = None,
+                 transport: httpx.AsyncBaseTransport | None = None):
+        settings = get_settings()
+        self._timeout = timeout or settings.http_timeout_seconds
+        self._user_agent = user_agent or settings.user_agent
+        self._transport = transport  # tests inject MockTransport here
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "User-Agent": self._user_agent,
+            "Accept": "application/json",
+        }
+
+    async def _get(self, url: str) -> dict:
+        """GET with politeness/cap/blocking rules; raises on 403/429."""
+        await _get_limiter().wait()  # stage-4 politeness: min gap between calls
+        async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport,
+                                     headers=self._headers(), follow_redirects=True) as client:
+            resp = await client.get(url)
+            if resp.status_code in (403, 429):
+                raise SourceBlockedError(resp.status_code, PROVIDER)
+            resp.raise_for_status()
+            limit = get_settings().max_response_bytes
+            if len(resp.content) > limit:
+                raise RuntimeError(f"response too large: {len(resp.content)} > {limit}")
+            ctype = resp.headers.get("content-type", "")
+            if "json" not in ctype:
+                raise RuntimeError(f"expected JSON, got {ctype!r}")
+            return resp.json()
+
+    def supports(self, league_id: str) -> bool:
+        return league_id in LEAGUE_TARGETS
+
+    async def fetch(self, leagues: list[str], day: str) -> SourceResult:
+        """Games for ``day`` across the leagues ESPN can serve.
+
+        One scoreboard request per league (ESPN has no sport-level feed);
+        individual league failures land in ``warnings``, blocking (403/429)
+        propagates — the collector must record it.
+        """
+        result = SourceResult(provider=self.name)
+        wanted = [lid for lid in leagues if self.supports(lid)]
+        if not wanted:
+            return result
+        try:
+            stamp = dt.datetime.strptime(day, "%Y-%m-%d")
+        except ValueError:
+            result.warnings.append(f"bad day: {day!r}")
+            return result
+        for league_id in wanted:
+            sport, slug = LEAGUE_TARGETS[league_id]
+            try:
+                payload = await self._get(
+                    SCOREBOARD_URL.format(sport=sport, slug=slug,
+                                          yyyymmdd=f"{stamp:%Y%m%d}")
+                )
+            except SourceBlockedError:
+                raise  # blocking is pass-level: the collector must record it
+            except Exception as exc:  # noqa: BLE001 - one league must not sink the pass
+                result.warnings.append(f"scoreboard {league_id} failed: {exc!r}")
+                continue
+            result.games.extend(parse_scoreboard(payload, league_id))
+        return result
+
+    async def fetch_standings(self, league_id: str) -> StandingTable | None:
+        """Current-season standings for one league, or ``None``.
+
+        No ``season`` param: the API defaults to the live season and names it
+        in the payload, which becomes the season key.
+        """
+        target = LEAGUE_TARGETS.get(league_id)
+        if target is None:
+            return None
+        sport, slug = target
+        try:
+            payload = await self._get(STANDINGS_URL.format(sport=sport, slug=slug))
+        except SourceBlockedError:
+            raise
+        except Exception:  # noqa: BLE001 - unreachable source == None table, never a crash
+            return None
+        return parse_standings(payload, league_id)

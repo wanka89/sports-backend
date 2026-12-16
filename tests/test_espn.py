@@ -1,0 +1,278 @@
+"""ESPN source tests — offline, from saved site-API fixtures."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.core import models
+from app.core.sources.base import RateLimiter, SourceBlockedError
+from app.core.sources.espn import (
+    EspnSource,
+    _season_key,
+    _start_ms,
+    _state,
+    _status_text,
+    parse_scoreboard,
+    parse_standings,
+)
+from app.db import get_session
+
+FIXTURES = Path(__file__).parent / "fixtures" / "espn"
+
+DAY = "2026-12-16"  # date the NHL scoreboard fixture was captured for
+
+# leagues ESPN takes at this stage: the ones nobody else covers yet
+SERVED = {
+    "soccer/sco.1", "soccer/eng.2", "soccer/eng.fa", "soccer/por.1",
+    "soccer/ned.1", "soccer/tur.1", "baseball/mlb",
+}
+
+
+def _fixture(name: str):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def _source(transport: httpx.MockTransport) -> EspnSource:
+    espn_limiter = RateLimiter(0)  # politeness gap must not slow tests
+    import app.core.sources.espn as espn_mod
+    espn_mod._limiter = espn_limiter
+    return EspnSource(transport=transport)
+
+
+def _handler(request: httpx.Request) -> httpx.Response:
+    """Route fixture payloads by URL; unknown paths 404 like the real site.
+
+    The scoreboard fixture is reused for every league request, so its event
+    ids are tagged with the league slug — real ESPN ids are unique per
+    league, and the collector test must not collapse leagues onto one id.
+    """
+    path = request.url.path
+    if "/scoreboard" in path:
+        payload = json.loads(json.dumps(_fixture("scoreboard_nhl.json")))
+        tag = path.rstrip("/").split("/")[-2]  # league slug segment
+        for event in payload["events"]:
+            event["id"] = f"{tag}:{event['id']}"
+        return httpx.Response(200, json=payload,
+                              headers={"content-type": "application/json"})
+    if "/standings" in path:
+        fixture = ("standings_nhl.json" if "/sports/hockey/" in path
+                   or "/sports/baseball/" in path
+                   else "standings_eng1.json")
+        return httpx.Response(200, json=_fixture(fixture),
+                              headers={"content-type": "application/json"})
+    return httpx.Response(404)
+
+
+# ------------------------------------------------------------------ pure parsers
+
+
+def test_parse_scoreboard_maps_finished_games():
+    games = parse_scoreboard(_fixture("scoreboard_eng1.json"), "soccer/sco.1")
+    assert games  # the fixture day had 5 finished Premier-League games
+    for g in games:
+        assert g.source == "espn"
+        assert g.id.startswith("espn:soccer:")
+        assert g.state == "post"
+        assert g.status_text is None  # finished rows show no clock
+        assert g.home is not None and g.away is not None
+        assert g.home.score is not None and g.away.score is not None
+        assert g.home.logo_url and "a.espncdn.com" in g.home.logo_url
+        assert g.title
+    # a decisive game marks exactly one winner; a draw marks none
+    decisive = [g for g in games if g.home.score != g.away.score]
+    assert decisive, "fixture should contain at least one decisive game"
+    for g in decisive:
+        assert g.home.winner != g.away.winner
+    assert not any(g.home.winner and g.away.winner for g in games)
+
+
+def test_pre_games_carry_no_scores():
+    games = parse_scoreboard(_fixture("scoreboard_nhl.json"), "baseball/mlb")
+    assert games  # NHL day fixture: games scheduled for later that day
+    assert all(g.state == "pre" for g in games)
+    for g in games:
+        assert g.home.score is None and g.away.score is None
+        assert not g.home.winner and not g.away.winner
+
+
+def test_state_mapping():
+    assert _state("pre") == "pre"
+    assert _state("in") == "live"
+    assert _state("post") == "post"
+    assert _state("SCHEDULED") == "pre"  # never claim live/post on a guess
+    assert _state(None) == "pre"
+
+
+def test_start_ms_parses_utc_zulu():
+    ms, valid = _start_ms("2026-12-16T20:30:00Z")
+    assert valid
+    assert ms == int(dt.datetime(2026, 12, 16, 20, 30, tzinfo=dt.UTC).timestamp() * 1000)
+    assert _start_ms(None) == (None, False)
+    assert _start_ms("garbage") == (None, False)
+
+
+def test_status_text_live_clock_only():
+    # displayClock/period live on the event status; the state one level down
+    live = {"displayClock": "12:34", "period": 1, "type": {"state": "in"}}
+    assert _status_text(live) == "P1, 12:34"
+    assert _status_text({"displayClock": "0:00", "type": {"state": "in"}}) is None
+    assert _status_text({"type": {"state": "post", "shortDetail": "FT"}}) is None
+
+
+def test_season_key_normalises_espn_forms():
+    assert _season_key({"seasonYears": "2026-27"}) == "2026/2027"
+    assert _season_key({"displayName": "2026-27 English Premier League"}) == "2026/2027"
+    assert _season_key(None) is None
+    assert _season_key({"year": 2027}) is None  # bare year is ambiguous — not used
+    assert _season_key({"displayName": "2026"}) is None  # baseball single-year: skipped
+
+
+def test_parse_standings_soccer():
+    table = parse_standings(_fixture("standings_eng1.json"), "soccer/sco.1")
+    assert table is not None
+    assert table.season == "2026/2027"
+    assert len(table.rows) == 20
+    assert all(r.conference is None for r in table.rows)  # soccer has no splits
+    assert table.rows[0].position == 1
+    assert [r.position for r in table.rows] == list(range(1, 21))
+    top = table.rows[0]
+    assert top.played > 0 and top.won + top.drawn + top.lost == top.played
+    assert top.goals_for is not None and top.goals_against is not None
+    assert top.logo_url and "a.espncdn.com" in top.logo_url
+    assert top.provider == "espn" and top.provider_id
+
+
+def test_parse_standings_hockey_conferences():
+    table = parse_standings(_fixture("standings_nhl.json"), "baseball/mlb")
+    assert table is not None
+    assert table.season == "2026/2027"
+    conferences = {r.conference for r in table.rows}
+    assert conferences == {"Eastern Conference", "Western Conference"}
+    assert len(table.rows) == 32  # 16 per conference at capture time
+    for r in table.rows:
+        assert r.goals_for is None  # hockey pointsFor is points, not goals
+        assert r.won + r.lost <= r.played
+        assert r.logo_url and "a.espncdn.com" in r.logo_url
+
+
+def test_parse_standings_garbage_is_none():
+    assert parse_standings({}, "soccer/sco.1") is None
+    assert parse_standings({"season": {"seasonYears": "nope"}}, "soccer/sco.1") is None
+
+
+# ------------------------------------------------------------------ source plumbing
+
+
+def _fixture_event_count():
+    return len(parse_scoreboard(_fixture("scoreboard_nhl.json"), "soccer/sco.1"))
+
+
+async def test_fetch_day_flow_filters_to_requested_leagues():
+    src = _source(httpx.MockTransport(_handler))
+    result = await src.fetch(["soccer/sco.1", "soccer/eng.2", "soccer/rus.1"], DAY)
+    assert result.warnings == []
+    assert {g.league_id for g in result.games} == {"soccer/sco.1", "soccer/eng.2"}
+    # every served league gets the fixture's events
+    assert len(result.games) == 2 * _fixture_event_count()
+
+
+async def test_fetch_sends_day_as_yyyymmdd():
+    asked: list[str] = []
+
+    def handler(request):
+        asked.append(request.url.params.get("dates", ""))
+        return _handler(request)
+
+    src = _source(httpx.MockTransport(handler))
+    await src.fetch(["soccer/sco.1"], DAY)
+    assert asked == ["20261216"]
+
+
+async def test_fetch_one_league_failure_stays_a_warning():
+    def handler(request):
+        if "/tur.1/" in request.url.path:
+            return httpx.Response(500)
+        return _handler(request)
+
+    src = _source(httpx.MockTransport(handler))
+    result = await src.fetch(["soccer/sco.1", "soccer/tur.1"], DAY)
+    assert result.games  # sco.1 still delivered
+    assert result.warnings, "the broken league must be reported, not fatal"
+
+
+async def test_fetch_403_raises_source_blocked():
+    def blocked(request):
+        return httpx.Response(403)
+
+    src = _source(httpx.MockTransport(blocked))
+    with pytest.raises(SourceBlockedError) as exc_info:
+        await src.fetch(["soccer/sco.1"], DAY)
+    assert exc_info.value.status_code == 403
+
+
+async def test_fetch_unsupported_leagues_never_touches_network():
+    def never(request):
+        raise AssertionError("must not call the network")
+
+    src = _source(httpx.MockTransport(never))
+    result = await src.fetch(["soccer/eng.1", "hockey/nhl", "cricket/intl"], DAY)
+    assert result.games == [] and result.warnings == []
+
+
+async def test_fetch_standings_is_none_for_unsupported():
+    def never(request):
+        raise AssertionError("must not call the network")
+
+    src = _source(httpx.MockTransport(never))
+    assert await src.fetch_standings("soccer/eng.1") is None
+
+
+def test_supports_only_uncovered_leagues():
+    src = EspnSource()
+    assert src.supports("soccer/sco.1")
+    assert src.supports("baseball/mlb")
+    assert not src.supports("soccer/eng.1")   # championat's
+    assert not src.supports("hockey/nhl")     # championat's
+    assert not src.supports("basketball/nba")  # championat's
+    assert not src.supports("hockey/matchtv.vhl")
+    assert not src.supports("cricket/intl")
+
+
+# ------------------------------------------------------------------ collector integration
+
+
+async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
+    from app import config, db
+    from app.services import collector
+
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "espn.db"))
+    config.get_settings.cache_clear()
+    db._engine = None
+    db._SessionLocal = None
+
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    session.close()
+
+    src = _source(httpx.MockTransport(_handler))
+    monkeypatch.setattr(collector, "get_sources", lambda: [src])
+
+    summary = await collector.collect(day=DAY, standings=True)
+    n_games = _fixture_event_count()
+    soccer_rows = len(parse_standings(_fixture("standings_eng1.json"), "soccer/x").rows)
+    hockey_rows = len(parse_standings(_fixture("standings_nhl.json"), "hockey/x").rows)
+    n_soccer = len([lid for lid in SERVED if lid.startswith("soccer/")])
+    assert summary["games_written"] == len(SERVED) * n_games  # fixture day per league
+    assert summary["standings_written"] == n_soccer * soccer_rows + hockey_rows
+    assert summary["warnings"] == []
+
+    session = get_session()
+    games = session.query(models.Game).count()
+    assert games == len(SERVED) * n_games
+    state = session.get(models.SourceState, "espn")
+    assert state.last_error is None and state.last_ok_ms > 0
+    session.close()
