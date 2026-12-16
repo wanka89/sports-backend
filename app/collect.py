@@ -12,11 +12,11 @@ import datetime as dt
 from sqlalchemy.orm import Session
 
 from app.core import models
-from app.core.sources.base import GameRecord, SideRecord, SourceResult
+from app.core.sources.base import SideRecord, SourceResult
 
 
 def _now_ms() -> int:
-    return int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000)
+    return int(dt.datetime.now(dt.UTC).timestamp() * 1000)
 
 
 def _resolve_club(session: Session, side: SideRecord) -> str:

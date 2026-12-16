@@ -7,3 +7,4 @@ from app.core.sources.base import (  # noqa: F401
     Source,
     SourceResult,
 )
+from app.core.sources.sportsru import SportsRuSource, StandingTable  # noqa: F401

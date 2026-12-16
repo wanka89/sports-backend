@@ -23,7 +23,7 @@ class Base(DeclarativeBase):
 
 
 def _now_ms() -> int:
-    return int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000)
+    return int(dt.datetime.now(dt.UTC).timestamp() * 1000)
 
 
 class League(Base):
@@ -41,7 +41,7 @@ class League(Base):
     event: Mapped[bool] = mapped_column(Boolean, default=False)  # no teams: F1, UFC, tennis
     source_hint: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    games: Mapped[list["Game"]] = relationship(back_populates="league")
+    games: Mapped[list[Game]] = relationship(back_populates="league")
 
 
 class Club(Base):
@@ -55,7 +55,7 @@ class Club(Base):
     logo_url: Mapped[str | None] = mapped_column(String, nullable=True)
     updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
 
-    identities: Mapped[list["ClubIdentity"]] = relationship(
+    identities: Mapped[list[ClubIdentity]] = relationship(
         back_populates="club", cascade="all, delete-orphan"
     )
 
@@ -73,7 +73,7 @@ class ClubIdentity(Base):
     provider_name: Mapped[str | None] = mapped_column(String, nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    club: Mapped["Club"] = relationship(back_populates="identities")
+    club: Mapped[Club] = relationship(back_populates="identities")
 
 
 class Game(Base):
@@ -99,7 +99,7 @@ class Game(Base):
     winner: Mapped[str | None] = mapped_column(String, nullable=True)  # home / away / None
     updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
 
-    league: Mapped["League"] = relationship(back_populates="games")
+    league: Mapped[League] = relationship(back_populates="games")
 
 
 class Standing(Base):

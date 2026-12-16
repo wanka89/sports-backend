@@ -4,17 +4,16 @@ from __future__ import annotations
 import datetime as dt
 
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
 
+from app.collect import persist
 from app.core import models
 from app.core.sources.base import GameRecord, SideRecord, SourceResult
 from app.db import get_session
 from app.main import app
-from app.collect import persist
 
 
 def _ms(day: int, hour: int = 0) -> int:
-    d = dt.datetime(2026, 12, day, hour, tzinfo=dt.timezone.utc)
+    d = dt.datetime(2026, 12, day, hour, tzinfo=dt.UTC)
     return int(d.timestamp() * 1000)
 
 
@@ -40,9 +39,9 @@ def _sample_result() -> SourceResult:
 def test_persist_and_serve(tmp_path, monkeypatch):
     # Point the app at a throwaway SQLite file.
     monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "t.db"))
-    import app.config as config
+    from app import config
     config.get_settings.cache_clear()
-    import app.db as db
+    from app import db
     db._engine = None
     db._SessionLocal = None
 

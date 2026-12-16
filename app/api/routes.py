@@ -64,7 +64,7 @@ def health():
     try:
         session.execute(models.League.__table__.select().limit(1))
         db_ok = True
-    except Exception:
+    except Exception:  # noqa: BLE001 - health must never 500 on a broken DB
         db_ok = False
     settings = get_settings()
     providers = [p.strip() for p in settings.enabled_providers.split(",") if p.strip()]
@@ -118,7 +118,7 @@ def league_standings(
     rows = q.order_by(models.Standing.position).all()
     out = []
     for r in rows:
-        name, short, logo = _club_name(session, r.club_id)
+        name, _, logo = _club_name(session, r.club_id)
         out.append(
             StandingOut(
                 league_id=r.league_id, season=r.season, position=r.position,
@@ -156,6 +156,6 @@ def get_game(game_id: str):
 
 def _day_bounds(date: str) -> tuple[int, int]:
     day = dt.date.fromisoformat(date)
-    start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc)
+    start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.UTC)
     end = start + dt.timedelta(days=1)
     return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
