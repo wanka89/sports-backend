@@ -92,6 +92,7 @@ const state = {
   gamesDay: null,       // selected day in the calendar
   calMonth: null,       // month shown in the popover calendar (YYYY-MM-01)
   sport: "all",         // sport filter in the calendar
+  calLeague: "all",     // league filter in the calendar ("all" = every league)
   dayGames: [],         // last loaded day's games
   tablesLeague: null,   // last selected league in the tables view
 };
@@ -361,7 +362,11 @@ function sportOf(leagueId) {
 }
 
 function renderGamesList() {
-  const games = state.dayGames.filter((g) => state.sport === "all" || sportOf(g.league_id) === state.sport);
+  const games = state.dayGames.filter(
+    (g) =>
+      (state.sport === "all" || sportOf(g.league_id) === state.sport) &&
+      (state.calLeague === "all" || g.league_id === state.calLeague)
+  );
 
   const liveCount = games.filter((g) => g.state === "live").length;
   $("#day-head").innerHTML = `
@@ -370,8 +375,11 @@ function renderGamesList() {
       <span class="pill pill-mute">${games.length} игр${liveCount ? ` · <span class="pill-live-inline">${liveCount} live</span>` : ""}</span>
     </div>`;
 
-  // Sport filter chips — only sports actually present in the loaded day.
-  const sports = [...new Set(state.dayGames.map((g) => sportOf(g.league_id)))];
+  // Sport filter chips — only sports present in the loaded day within the
+  // selected league (a league belongs to one sport, so the bar collapses to
+  // a single chip when a league is picked).
+  const inLeague = (g) => state.calLeague === "all" || g.league_id === state.calLeague;
+  const sports = [...new Set(state.dayGames.filter(inLeague).map((g) => sportOf(g.league_id)))];
   const chips = ["all", ...sports].map((s) =>
     `<button class="sport-chip${state.sport === s ? " is-active" : ""}" data-sport="${esc(s)}">${s === "all" ? "Все" : esc(sportLabel(s))}</button>`
   ).join("");
@@ -410,16 +418,24 @@ async function renderGames(pick = {}) {
   state.gamesDay = pick.day ?? state.gamesDay ?? todayISO();
   state.calMonth = monthOf(state.gamesDay);
   state.sport = pick.sport ?? "all";
+  state.calLeague = pick.league ?? state.calLeague;
   state.dayGames = [];
 
+  const leagueSelect =
+    `<option value="all"${state.calLeague === "all" ? " selected" : ""}>Все лиги</option>` +
+    leagueOptions(state.calLeague === "all" ? null : state.calLeague);
+
   $("#view").innerHTML = `
-    <div class="date-picker">
-      <button class="date-btn" id="date-btn" aria-expanded="false">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 4v-2"/><path d="M16 4v-2"/></svg>
-        <span id="date-label">${esc(fullDate(state.gamesDay))}</span>
-        <svg class="caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-      </button>
-      <div class="cal-pop" id="cal-pop" hidden>${calHTML(state.calMonth)}</div>
+    <div class="cal-toolbar">
+      <div class="date-picker">
+        <button class="date-btn" id="date-btn" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 4v-2"/><path d="M16 4v-2"/></svg>
+          <span id="date-label">${esc(fullDate(state.gamesDay))}</span>
+          <svg class="caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="cal-pop" id="cal-pop" hidden>${calHTML(state.calMonth)}</div>
+      </div>
+      <div class="field cal-league"><label>Лига</label><select class="select" id="games-league">${leagueSelect}</select></div>
     </div>
     <div class="day-head" id="day-head"></div>
     <div class="toolbar sport-bar" id="sport-bar"></div>
@@ -468,6 +484,14 @@ async function renderGames(pick = {}) {
     const chip = e.target.closest(".sport-chip");
     if (!chip) return;
     state.sport = chip.dataset.sport;
+    renderGamesList();
+  });
+
+  // league dropdown narrows the loaded day to one competition; the sport
+  // chips are meaningless then, so reset that filter to "all".
+  $("#games-league").addEventListener("change", (e) => {
+    state.calLeague = e.target.value;
+    state.sport = "all";
     renderGamesList();
   });
 

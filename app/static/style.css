@@ -522,9 +522,19 @@ table.standings {
 
 /* ---------------------------------------------- date picker + month popover */
 
+/* calendar header row: date button next to the league dropdown */
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.cal-toolbar .date-picker { margin-bottom: 0; }
+.cal-league .select { min-width: 220px; }
+
 .date-picker {
   position: relative;
-  margin-bottom: 20px;
 }
 
 .date-btn {
