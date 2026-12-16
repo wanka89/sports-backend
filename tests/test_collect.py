@@ -150,7 +150,7 @@ def test_admin_collect_endpoint(tmp_path, monkeypatch):
         async def fetch_standings(self, league_id):
             return _standings_table("2026/2027")
 
-    monkeypatch.setattr(collector, "get_source", lambda: FakeSource())
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
 
     with TestClient(app) as client:
         resp = client.post("/admin/collect", params={"day": "2026-12-16"})

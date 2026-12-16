@@ -19,6 +19,7 @@ without side effects.
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import httpx
 
@@ -139,6 +140,27 @@ _PERIOD_LABEL = {"PERIOD_1": "П1", "PERIOD_2": "П2", "PERIOD_3": "П3", "PERIO
 def _stamp_to_ms(stamp: int | None) -> int | None:
     """sports.ru gives unix seconds; our records use epoch millis."""
     return int(stamp) * 1000 if stamp else None
+
+
+_YEAR_RE = re.compile(r"(\d{4})/(\d{4})")
+_SHORT_YEAR_RE = re.compile(r"(\d{2})-(\d{2})")
+
+
+def _season_key(season: dict) -> str:
+    """Normalize a season to a "2026/2027"-style key.
+
+    sports.ru names seasons inconsistently ("2026/2027" vs "NHL 2026/2027");
+    without normalizing, the same season lands under two keys. The tournament
+    id ("nhl_26-27") is the fallback when the name carries no year range.
+    """
+    name = season.get("name") or ""
+    m = _YEAR_RE.search(name)
+    if m:
+        return f"{m.group(1)}/{m.group(2)}"
+    m = _SHORT_YEAR_RE.search(season.get("id") or "")
+    if m:
+        return f"20{m.group(1)}/20{m.group(2)}"
+    return name or season.get("id") or ""
 
 
 def _utc_day(ms: int) -> str:
@@ -262,7 +284,7 @@ def parse_soccer_standings(payload: dict, league_id: str) -> StandingTable | Non
     season = ((payload.get("data") or {}).get("statQueries", {}).get("football", {}).get("tournament") or {}).get(
         "currentSeason"
     ) or {}
-    season_key = season.get("name") or season.get("id") or str(season.get("year") or "")
+    season_key = _season_key(season)
     for stage in season.get("stages") or []:
         rows = ((stage.get("teamStanding") or {}).get("total")) or []
         if rows:
@@ -300,7 +322,7 @@ def parse_hockey_standings(payload: dict, league_id: str) -> StandingTable | Non
     season = ((payload.get("data") or {}).get("statQueries", {}).get("hockey", {}).get("tournament") or {}).get(
         "currentSeason"
     ) or {}
-    season_key = season.get("name") or season.get("id") or ""
+    season_key = _season_key(season)
     flat: list[tuple[StandingRow, dict]] = []
     for conf in season.get("ranking") or []:
         for row in conf.get("teamStandings") or []:

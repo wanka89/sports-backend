@@ -115,7 +115,7 @@ async def test_blocked_error_records_one_hour_block(tmp_path, monkeypatch):
         async def fetch_standings(self, league_id):
             return None
 
-    monkeypatch.setattr(collector, "get_source", lambda: BlockedSource())
+    monkeypatch.setattr(collector, "get_sources", lambda: [BlockedSource()])
     summary = await collector.collect(day="2026-12-16")
 
     assert summary["games_written"] == 0
@@ -149,7 +149,7 @@ async def test_collect_skips_while_blocked(tmp_path, monkeypatch):
         async def fetch_standings(self, league_id):
             return None
 
-    monkeypatch.setattr(collector, "get_source", lambda: FakeSource())
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
 
     session = get_session()
     session.add(models.SourceState(

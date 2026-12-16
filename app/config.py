@@ -24,9 +24,9 @@ class Settings(BaseSettings):
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
     )
 
-    # Which providers are enabled. sports.ru parser is the first active one;
-    # the rest stay defined but off until wired.
-    enabled_providers: str = "sportsru"
+    # Which providers are enabled. Both live parsers are wired; a provider
+    # dropped from this list simply stops being collected.
+    enabled_providers: str = "sportsru,championat"
 
     # Provider politeness (stage-4 rules)
     provider_call_interval_seconds: float = 5.0   # min gap between endpoint calls

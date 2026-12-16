@@ -134,6 +134,15 @@ def test_hockey_standings_merged_conferences():
     assert all(r.drawn == 0 for r in table.rows)
 
 
+def test_season_key_normalizes_league_prefixes():
+    """sports.ru names seasons "2026/2027" for KHL but "NHL 2026/2027" elsewhere."""
+    assert sportsru._season_key({"name": "2026/2027", "id": "khl_26-27"}) == "2026/2027"
+    assert sportsru._season_key({"name": "NHL 2026/2027", "id": "nhl_26-27"}) == "2026/2027"
+    assert sportsru._season_key({"id": "vhl_26-27"}) == "2026/2027"  # nameless fallback
+    assert sportsru._season_key({"name": "Лига выживания"}) == "Лига выживания"
+    assert sportsru._season_key({}) == ""
+
+
 def test_status_mapping():
     assert _state("LIVE") == "live"
     assert _state("NOT_STARTED") == "pre"
