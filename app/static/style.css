@@ -346,15 +346,16 @@ html, body {
 .sport-group { margin-bottom: 20px; }
 .sport-group:last-child { margin-bottom: 0; }
 
+/* tight card: time hugs the edge, names and score sit close together */
 .game-card {
   display: grid;
-  grid-template-columns: 68px 1fr auto;
+  grid-template-columns: 56px 1fr auto;
   align-items: center;
-  gap: 8px 16px;
+  gap: 6px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 16px 20px;
+  padding: 14px 16px;
 }
 
 .game-time {
