@@ -182,6 +182,30 @@ html, body {
 }
 .btn-primary:hover { background: #d97706; border-color: #d97706; }
 
+/* RU/EN data-language switcher (stage 16): compact segmented pill in the
+   topbar; the active side carries the amber accent. */
+.lang-switch {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+.lang-btn {
+  padding: 9px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: 600 11px/1 var(--mono);
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.lang-btn + .lang-btn { border-left: 1px solid var(--border-soft); }
+.lang-btn:hover { background: var(--surface-2); color: var(--text); }
+.lang-btn.is-active { background: var(--accent-soft); color: var(--accent); }
+
 .field {
   display: inline-flex;
   align-items: center;
@@ -565,6 +589,11 @@ table.standings {
   .content { padding: 20px 16px 40px; }
 
   .topbar { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 20px; }
+
+  /* mobile: the topbar stacks and stretches — let the RU/EN pill follow suit
+     and split into two equal halves instead of leaving dead space right of EN */
+  .lang-switch { flex: 1; }
+  .lang-btn { flex: 1; }
 
   /* two-column mobile grid: small cards side by side, big cards full-width.
      (span-12 must collapse too — otherwise it forces the 12-column grid to stretch) */

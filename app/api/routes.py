@@ -1,4 +1,10 @@
-"""HTTP API. Serves ready-made data; no provider is called from here."""
+"""HTTP API. Serves ready-made data; no provider is called from here.
+
+Response language (stage 16): read-only endpoints take ``?lang=``. Only an
+exact ``ru`` (case-insensitive, surrounding whitespace ignored) selects
+Russian; ``en`` and any other value select English, which is also the
+default when the parameter is absent.
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -8,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.core import models
+from app.core.espn_localize import conference_ru, status_text_ru
 from app.core.leagues import CATALOG
 from app.core.schemas import (
     ClubOut,
@@ -21,25 +28,50 @@ from app.db import get_session
 
 router = APIRouter()
 
+LANG_PARAM = Query(
+    "en",
+    description="Response language: only \"ru\" (case-insensitive) is Russian; anything else is English",
+)
+
+
+def _is_ru(lang: str) -> bool:
+    return lang.strip().lower() == "ru"
+
+
+def _league_name(league: models.League | None, ru: bool) -> str:
+    """Russian or English display name for a league row."""
+    if league is None:
+        return ""
+    if ru:
+        return league.name
+    return league.name_en or league.name
+
 
 def _session():
     return get_session()
 
 
-def _club_name(session: Session, club_id: str | None) -> tuple[str | None, str | None, str | None]:
-    """Return (name, short_name, logo_url) for a club id, or (None, None, None)."""
+def _club_name(session: Session, club_id: str | None, ru: bool) -> tuple[str | None, str | None, str | None]:
+    """Return (name, short_name, logo_url) for a club id, in the wanted language.
+
+    Russian: the club's ``name_ru`` when we have one, else the stored name
+    (clubs from the Russian feeds are natively Russian). English: the stored
+    name (ESPN's canonical); clubs from the Russian feeds stay Russian until
+    a cross-language alias table lands — known tech debt, not a crash.
+    """
     if not club_id:
         return None, None, None
     club = session.get(models.Club, club_id)
     if club is None:
         return None, None, None
-    return club.name, club.short_name, club.logo_url
+    name = club.name_ru if (ru and club.name_ru) else club.name
+    return name, club.short_name, club.logo_url
 
 
-def _game_out(session: Session, game: models.Game) -> GameOut:
+def _game_out(session: Session, game: models.Game, ru: bool) -> GameOut:
     league = session.get(models.League, game.league_id)
-    hn, hs, hl = _club_name(session, game.home_club_id)
-    an, as_, al = _club_name(session, game.away_club_id)
+    hn, hs, hl = _club_name(session, game.home_club_id, ru)
+    an, as_, al = _club_name(session, game.away_club_id, ru)
     home = GameSideOut(
         club_id=game.home_club_id, name=hn, short_name=hs, logo_url=hl,
         score=game.home_score, winner=bool(game.winner == "home"),
@@ -48,11 +80,17 @@ def _game_out(session: Session, game: models.Game) -> GameOut:
         club_id=game.away_club_id, name=an, short_name=as_, logo_url=al,
         score=game.away_score, winner=bool(game.winner == "away"),
     ) if game.away_club_id else None
+    # the title follows the requested language when both sides resolved,
+    # otherwise the stored title (event-style leagues, half-filled sides)
+    title = f"{hn} — {an}" if hn and an else (game.title or "")
+    status = game.status_text
+    if ru and status and league is not None:
+        status = status_text_ru(status, league.sport)  # "P3, 12:34" -> "3-й период, 12:34"
     return GameOut(
         id=game.id, league_id=game.league_id,
-        league_name=league.name if league else game.league_id,
+        league_name=_league_name(league, ru) or game.league_id,
         source=game.source, start_ms=game.start_ms, end_ms=game.end_ms,
-        state=game.state, status_text=game.status_text, title=game.title,
+        state=game.state, status_text=status, title=title,
         all_day=game.all_day, time_valid=game.time_valid,
         home=home, away=away, winner=game.winner,
     )
@@ -72,10 +110,13 @@ def health():
 
 
 @router.get("/leagues", response_model=list[LeagueOut])
-def list_leagues():
+def list_leagues(lang: str = LANG_PARAM):
+    ru = _is_ru(lang)
     return [
         LeagueOut(
-            id=lg.id, name=lg.name, sport=lg.sport, group=lg.group,
+            id=lg.id,
+            name=lg.name if ru else (lg.name_en or lg.name),
+            sport=lg.sport, group=lg.group,
             countries=sorted(lg.countries) if lg.countries is not None else None,
             on_by_default=lg.on_by_default, home_first=lg.home_first, event=lg.event,
             source_hint=lg.source_hint,
@@ -88,6 +129,7 @@ def list_leagues():
 def league_games(
     league_id: str = Query(..., description="League id, e.g. soccer/rus.1"),
     date: str = Query(..., description="ISO day YYYY-MM-DD (UTC)"),
+    lang: str = LANG_PARAM,
 ):
     if CATALOG.by_id(league_id) is None:
         raise HTTPException(404, f"Unknown league '{league_id}'")
@@ -104,11 +146,15 @@ def league_games(
         .order_by(models.Game.start_ms)
         .all()
     )
-    return [_game_out(session, g) for g in games]
+    ru = _is_ru(lang)
+    return [_game_out(session, g, ru) for g in games]
 
 
 @router.get("/games/day", response_model=list[GameOut])
-def day_games(date: str = Query(..., description="ISO day YYYY-MM-DD (UTC)")):
+def day_games(
+    date: str = Query(..., description="ISO day YYYY-MM-DD (UTC)"),
+    lang: str = LANG_PARAM,
+):
     """Every game stored for one day across all leagues — the calendar view."""
     try:
         start_ms, end_ms = _day_bounds(date)
@@ -122,7 +168,8 @@ def day_games(date: str = Query(..., description="ISO day YYYY-MM-DD (UTC)")):
         .order_by(models.Game.start_ms)
         .all()
     )
-    return [_game_out(session, g) for g in games]
+    ru = _is_ru(lang)
+    return [_game_out(session, g, ru) for g in games]
 
 
 def _latest_season(session: Session, league_id: str) -> str | None:
@@ -139,9 +186,11 @@ def _latest_season(session: Session, league_id: str) -> str | None:
 def league_standings(
     league_id: str = Query(..., description="League id, e.g. soccer/rus.1"),
     season: str = Query("", description="Season key, empty = latest"),
+    lang: str = LANG_PARAM,
 ):
     if CATALOG.by_id(league_id) is None:
         raise HTTPException(404, f"Unknown league '{league_id}'")
+    ru = _is_ru(lang)
     session = _session()
     if not season:
         season = _latest_season(session, league_id)
@@ -156,42 +205,62 @@ def league_standings(
     )
     out = []
     for r in rows:
-        name, _, logo = _club_name(session, r.club_id)
+        name, _, logo = _club_name(session, r.club_id, ru)
+        conference = conference_ru(r.conference) if (ru and r.conference) else r.conference
         out.append(
             StandingOut(
                 league_id=r.league_id, season=r.season, position=r.position,
                 club_id=r.club_id, club_name=name or "", logo_url=logo,
                 played=r.played, won=r.won, drawn=r.drawn, lost=r.lost, points=r.points,
                 goals_for=r.goals_for, goals_against=r.goals_against,
-                conference=r.conference, division=r.division, division_rank=r.division_rank,
+                conference=conference, division=r.division, division_rank=r.division_rank,
             )
         )
     return out
 
 
 @router.get("/clubs", response_model=list[ClubOut])
-def list_clubs(limit: int = Query(200, le=1000)):
+def list_clubs(
+    limit: int = Query(200, le=1000),
+    lang: str = LANG_PARAM,
+):
+    ru = _is_ru(lang)
     session = _session()
     clubs = session.query(models.Club).order_by(models.Club.name).limit(limit).all()
-    return [ClubOut(id=c.id, name=c.name, short_name=c.short_name, logo_url=c.logo_url) for c in clubs]
+    return [
+        ClubOut(
+            id=c.id,
+            name=(c.name_ru if (ru and c.name_ru) else c.name),
+            short_name=c.short_name,
+            logo_url=c.logo_url,
+        )
+        for c in clubs
+    ]
 
 
 @router.get("/clubs/{club_id}", response_model=ClubOut)
-def get_club(club_id: str):
+def get_club(club_id: str, lang: str = LANG_PARAM):
+    ru = _is_ru(lang)
     session = _session()
     club = session.get(models.Club, club_id)
     if club is None:
         raise HTTPException(404, "Unknown club")
-    return ClubOut(id=club.id, name=club.name, short_name=club.short_name, logo_url=club.logo_url)
+    return ClubOut(
+        id=club.id,
+        name=(club.name_ru if (ru and club.name_ru) else club.name),
+        short_name=club.short_name,
+        logo_url=club.logo_url,
+    )
 
 
 @router.get("/games/{game_id}", response_model=GameOut)
-def get_game(game_id: str):
+def get_game(game_id: str, lang: str = LANG_PARAM):
+    ru = _is_ru(lang)
     session = _session()
     game = session.get(models.Game, game_id)
     if game is None:
         raise HTTPException(404, "Unknown game")
-    return _game_out(session, game)
+    return _game_out(session, game, ru)
 
 
 def _day_bounds(date: str) -> tuple[int, int]:

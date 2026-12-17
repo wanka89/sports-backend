@@ -59,7 +59,9 @@ def test_persist_and_serve(tmp_path, monkeypatch):
         assert g["home"]["score"] == "2"
         assert g["away"]["score"] == "1"
         assert g["winner"] == "home"
-        assert g["league_name"] == "Российская Премьер-лига"
+        assert g["league_name"] == "Russian Premier League"  # default lang=en (stage 16b)
+        ru = client.get("/leagues/games", params={"league_id": "soccer/rus.1", "date": "2026-12-16", "lang": "ru"}).json()[0]
+        assert ru["league_name"] == "Российская Премьер-лига"
 
         clubs = client.get("/clubs").json()
         # two clubs created from the two sides

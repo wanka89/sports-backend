@@ -13,8 +13,33 @@ function esc(s) {
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
+// ---------------------------------------------------------------- language (stage 16)
+
+// Language of API data: default "en"; the choice is sticky in localStorage
+// and the switcher lives in the topbar. The API rule: only "ru" is Russian,
+// anything else is English. Admin endpoints ignore the param — harmless.
+const LANG_KEY = "sports-lang";
+let lang = localStorage.getItem(LANG_KEY) === "ru" ? "ru" : "en";
+
+function syncLangButtons() {
+  for (const btn of document.querySelectorAll("#lang-switch .lang-btn")) {
+    btn.classList.toggle("is-active", btn.dataset.lang === lang);
+    btn.setAttribute("aria-pressed", String(btn.dataset.lang === lang));
+  }
+}
+
+function setLang(next) {
+  if (next === lang) return;
+  lang = next;
+  localStorage.setItem(LANG_KEY, lang);
+  state.leagues = null; // league names come from /leagues — language-dependent cache
+  syncLangButtons();
+  render(state.view);   // re-fetch the current view in the new language
+}
+
 async function api(path) {
-  const r = await fetch(path);
+  const sep = path.includes("?") ? "&" : "?";
+  const r = await fetch(`${path}${sep}lang=${lang}`);
   if (!r.ok) throw new Error(`${path} -> ${r.status}`);
   return r.json();
 }
@@ -844,10 +869,14 @@ function renderApi() {
         <div class="api-step"><span class="api-step-n">1</span><span>Поднимите бэкенд: <code class="inline">uvicorn app.main:app --host 0.0.0.0 --port 8000</code>. База и каталог лиг инициализируются сами.</span></div>
         <div class="api-step"><span class="api-step-n">2</span><span>Все ответы — UTF-8 JSON. Авторизации нет, <b>CORS открыт</b>: любой origin может читать данные (см. настройку middleware в <code class="inline">app/main.py</code>).</span></div>
         <div class="api-step"><span class="api-step-n">3</span><span>Фронтенд просто делает GET-запросы. Провайдеры на запросы не дёргаются: бэкенд сам обновляет базу по расписанию (live-счёт — раз в минуту), поэтому эндпоинты быстрые.</span></div>
-        <div class="api-step"><span class="api-step-n">4</span><span>Интерактивная схема и «попробовать»: <code class="inline">/docs</code> (Swagger UI), <code class="inline">/redoc</code>, <code class="inline">/openapi.json</code>.</span></div>
+        <div class="api-step"><span class="api-step-n">4</span><span>Язык данных: <code class="inline">?lang=ru</code> — русские названия лиг, клубов и live-статусов. Без параметра или с любым другим значением (<code class="inline">en</code>, <code class="inline">de</code>, …) — английский; он по умолчанию. Работает у всех читающих эндпоинтов.</span></div>
+        <div class="api-step"><span class="api-step-n">5</span><span>Интерактивная схема и «попробовать»: <code class="inline">/docs</code> (Swagger UI), <code class="inline">/redoc</code>, <code class="inline">/openapi.json</code>.</span></div>
       </div>
-      <pre class="code">${esc(`// сегодняшние игры для календаря
+      <pre class="code">${esc(`// сегодняшние игры для календаря (английские названия по умолчанию)
 const games = await fetch("http://<host>:8000/games/day?date=" + todayISO()).then(r => r.json());
+
+// то же самое по-русски
+const gamesRu = await fetch("http://<host>:8000/games/day?date=" + todayISO() + "&lang=ru").then(r => r.json());
 
 // турнирная таблица КХЛ (последний сезон)
 const table = await fetch("http://<host>:8000/leagues/standings?league_id=hockey%2Fkhl").then(r => r.json());`)}</pre>
@@ -900,6 +929,11 @@ async function boot() {
     if (btn) setView(btn.dataset.view);
   });
   $("#refresh-btn").addEventListener("click", () => render(state.view));
+  $("#lang-switch").addEventListener("click", (e) => {
+    const btn = e.target.closest(".lang-btn");
+    if (btn) setLang(btn.dataset.lang);
+  });
+  syncLangButtons();
 
   try {
     const st = await api("/admin/status");
