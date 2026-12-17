@@ -38,6 +38,7 @@ import re
 import httpx
 
 from app.config import get_settings
+from app.core.espn_localize import club_ru, conference_ru, period_ru
 from app.core.sources.base import (
     GameRecord,
     RateLimiter,
@@ -146,19 +147,19 @@ def _start_ms(iso: str | None) -> tuple[int | None, bool]:
     return int(when.timestamp() * 1000), True
 
 
-def _status_text(status: dict | None) -> str | None:
+def _status_text(status: dict | None, sport: str) -> str | None:
     """Live clock text for an in-progress game, else ``None``.
 
     The clock fields (``displayClock``/``period``) sit on the event status;
     the lifecycle name/state sit one level down in ``status.type``.
     Finished rows ("FT", "Final/OT") carry shortDetail but show no clock.
+    ESPN's "P3, 12:34" is rendered the Russian way: "3-й период, 12:34".
     """
     if not status:
         return None
     clock = (status.get("displayClock") or "").strip()
     if clock and clock != "0:00":
-        period = status.get("period")
-        return f"P{period}, {clock}" if period else clock
+        return period_ru(sport, status.get("period"), clock)
     return None
 
 
@@ -171,7 +172,7 @@ def _side_record(comp: dict | None, with_score: bool) -> SideRecord | None:
     return SideRecord(
         provider=PROVIDER,
         provider_id=str(team["id"]) if team.get("id") else None,
-        name=team.get("displayName") or team.get("name") or "",
+        name=club_ru(team.get("displayName") or team.get("name") or ""),
         logo_url=team.get("logo") or None,
         score=str(score) if with_score and score not in (None, "") else None,
         winner=bool(comp.get("winner")),
@@ -180,6 +181,7 @@ def _side_record(comp: dict | None, with_score: bool) -> SideRecord | None:
 
 def _to_game(event: dict, league_id: str) -> GameRecord | None:
     """Map one scoreboard event to a GameRecord; ``None`` if unusable."""
+    sport = league_id.split("/", 1)[0]
     comp = (event.get("competitions") or [{}])[0]
     competitors = comp.get("competitors") or []
     if len(competitors) < 2:
@@ -203,13 +205,14 @@ def _to_game(event: dict, league_id: str) -> GameRecord | None:
         return None
 
     return GameRecord(
-        id=f"{PROVIDER}:{league_id.split('/', 1)[0]}:{event.get('id')}",
+        id=f"{PROVIDER}:{sport}:{event.get('id')}",
         league_id=league_id,
         source=PROVIDER,
         start_ms=start_ms,
         state=state,
-        status_text=_status_text(status) if state == "live" else None,
-        title=event.get("name") or event.get("shortName") or "",
+        status_text=_status_text(status, sport) if state == "live" else None,
+        # ESPN's "Arsenal at Chelsea" -> "Chelsea — Arsenal" (home-first, ru)
+        title=f"{home.name} — {away.name}" if home.name and away.name else "",
         home=home,
         away=away,
         time_valid=time_valid,
@@ -265,7 +268,7 @@ def _rows_from_entries(entries: list[dict], league_id: str, season: str,
                 league_id=league_id,
                 season=season,
                 provider_id=str(team["id"]) if team.get("id") else None,
-                name=team.get("displayName") or team.get("name") or "",
+                name=club_ru(team.get("displayName") or team.get("name") or ""),
                 logo_url=logo,
                 position=rank,
                 played=played,
@@ -275,7 +278,7 @@ def _rows_from_entries(entries: list[dict], league_id: str, season: str,
                 points=_stat(stats, "points") or 0,
                 goals_for=goals_for,
                 goals_against=goals_against,
-                conference=conference,
+                conference=conference_ru(conference),
             )
         )
     return rows

@@ -114,7 +114,7 @@ def test_day_games(tmp_path, monkeypatch):
         assert len(games) == 1  # only the KHL game is on the 16th
         g = games[0]
         assert g["id"] == "championat:hockey:4242"
-        assert g["league_name"] == "KHL"
+        assert g["league_name"] == "КХЛ"
         assert g["winner"] == "home"
 
         other = client.get("/games/day", params={"date": "2026-12-15"}).json()

@@ -64,6 +64,10 @@ def _seed_leagues() -> None:
                         source_hint=lg.source_hint,
                     )
                 )
+            elif existing.name != lg.name:
+                # the catalog renamed a league (stage-12 localisation) — the
+                # DB copy follows, ids never change
+                existing.name = lg.name
         session.commit()
     finally:
         session.close()

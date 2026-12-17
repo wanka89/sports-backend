@@ -117,9 +117,13 @@ def test_start_ms_parses_utc_zulu():
 def test_status_text_live_clock_only():
     # displayClock/period live on the event status; the state one level down
     live = {"displayClock": "12:34", "period": 1, "type": {"state": "in"}}
-    assert _status_text(live) == "P1, 12:34"
-    assert _status_text({"displayClock": "0:00", "type": {"state": "in"}}) is None
-    assert _status_text({"type": {"state": "post", "shortDetail": "FT"}}) is None
+    assert _status_text(live, "hockey") == "1-й период, 12:34"
+    assert _status_text(live, "soccer") == "1-й тайм, 12:34"
+    assert _status_text(live, "basketball") == "1-я четверть, 12:34"
+    assert _status_text({"displayClock": "0:00", "type": {"state": "in"}}, "hockey") is None
+    assert _status_text({"type": {"state": "post", "shortDetail": "FT"}}, "hockey") is None
+    # no period number: the clock alone
+    assert _status_text({"displayClock": "12:34"}, "hockey") == "12:34"
 
 
 def test_season_key_normalises_espn_forms():
@@ -150,7 +154,7 @@ def test_parse_standings_hockey_conferences():
     assert table is not None
     assert table.season == "2026/2027"
     conferences = {r.conference for r in table.rows}
-    assert conferences == {"Eastern Conference", "Western Conference"}
+    assert conferences == {"Восточная конференция", "Западная конференция"}
     assert len(table.rows) == 32  # 16 per conference at capture time
     for r in table.rows:
         assert r.goals_for is None  # hockey pointsFor is points, not goals
@@ -161,6 +165,32 @@ def test_parse_standings_hockey_conferences():
 def test_parse_standings_garbage_is_none():
     assert parse_standings({}, "soccer/sco.1") is None
     assert parse_standings({"season": {"seasonYears": "nope"}}, "soccer/sco.1") is None
+
+
+def test_espn_names_are_localised():
+    """Stage-12: club names and the game title come out in Russian."""
+    games = parse_scoreboard(_fixture("scoreboard_nhl.json"), "hockey/nhl")
+    assert games
+    for g in games:
+        assert g.title == f"{g.home.name} — {g.away.name}"  # home-first, Russian style
+        assert any("\u0400" <= ch <= "\u04ff" for ch in g.home.name)
+        assert any("\u0400" <= ch <= "\u04ff" for ch in g.away.name)
+    # standings rows too — every NHL club is in the dictionary
+    table = parse_standings(_fixture("standings_nhl.json"), "hockey/nhl")
+    assert table
+    for r in table.rows:
+        assert any("\u0400" <= ch <= "\u04ff" for ch in r.name)
+
+
+def test_localisation_passes_unknown_names_through():
+    from app.core.espn_localize import club_ru, conference_ru
+
+    assert club_ru("Arsenal") == "Арсенал"
+    assert club_ru("Paris Saint-Germain") == "ПСЖ"
+    assert club_ru("Some Future Club FC") == "Some Future Club FC"  # no guess, no crash
+    assert conference_ru("Western Conference") == "Западная конференция"
+    assert conference_ru("Some Conference") == "Some Conference"
+    assert conference_ru(None) is None
 
 
 # ------------------------------------------------------------------ source plumbing
