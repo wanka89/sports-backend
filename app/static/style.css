@@ -258,6 +258,7 @@ html, body {
 
 .span-3 { grid-column: span 3; }
 .span-4 { grid-column: span 4; }
+.span-5 { grid-column: span 5; }
 .span-6 { grid-column: span 6; }
 .span-7 { grid-column: span 7; }
 .span-8 { grid-column: span 8; }
@@ -565,8 +566,13 @@ table.standings {
 
   .topbar { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 20px; }
 
-  .grid { grid-template-columns: 1fr; }
-  .span-3, .span-4, .span-6, .span-7, .span-8 { grid-column: span 1; }
+  /* two-column mobile grid: small cards side by side, big cards full-width.
+     (span-12 must collapse too — otherwise it forces the 12-column grid to stretch) */
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  /* only stat cards pair up; everything wider goes full-width
+     (half-width span-5/7 cards would leave a dead column on phones) */
+  .span-3, .span-4 { grid-column: span 1; }
+  .span-5, .span-6, .span-7, .span-8, .span-12 { grid-column: span 2; }
 
   .game-card { grid-template-columns: 1fr; gap: 12px; }
   .game-grid { grid-template-columns: 1fr; }
@@ -866,4 +872,10 @@ code.inline {
   .day-head-date { font-size: 15px; }
   .setting-row { grid-template-columns: 1fr; gap: 8px; }
   .api-card { padding: 16px; }
+
+  /* standings: tighter cells so the table fits a phone better
+     (wider leagues still scroll horizontally via .table-scroll) */
+  table.standings { font-size: 12px; }
+  .standings th, .standings td { padding: 8px 8px; }
+  .club-cell .name { max-width: 16ch; }
 }
