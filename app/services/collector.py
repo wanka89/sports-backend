@@ -26,7 +26,10 @@ from app.core.leagues import CATALOG
 from app.core.sources import assignment, championat, espn, matchtv, sportsru
 from app.core.sources.base import Source, SourceBlockedError
 from app.db import get_session
-from app.services.runtime_settings import get_scope
+from app.services.runtime_settings import get_provider_flags, get_scope
+
+#: a day in milliseconds — the retention window's unit
+_DAY_MS = 86_400_000
 
 #: provider name -> factory; ``enabled_providers`` config picks the active ones
 _SOURCE_POOL: dict[str, type] = {
@@ -51,6 +54,21 @@ def provider_names() -> list[str]:
 
 def _now_ms() -> int:
     return int(dt.datetime.now(dt.UTC).timestamp() * 1000)
+
+
+def purge_old_games(session: Session, retention_days: int) -> int:
+    """Delete finished games older than the retention window; returns the count.
+
+    The scheduler's history pass calls this after collection, so the DB keeps
+    roughly ``retention_days`` of history and no more (the frontend decides
+    the window via /admin/settings). Standings are season-based and untouched.
+    """
+    cutoff = _now_ms() - retention_days * _DAY_MS
+    deleted = session.query(models.Game).filter(models.Game.start_ms < cutoff).delete(
+        synchronize_session=False
+    )
+    session.commit()
+    return deleted
 
 
 def _record_source_state(session: Session, provider: str, warnings: list[str], blocked: bool) -> None:
@@ -90,12 +108,14 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
     Each league is fetched from exactly one provider for games and one for
     standings (stage-9 assignment). A provider blocked from an earlier pass
     is skipped; its leagues fall through to the next provider in the chain.
+    A provider switched off in the runtime settings is skipped entirely.
 
     ``standings=None`` defers to the runtime scope (``collect_standings``);
     an explicit True/False overrides it (manual admin trigger). The scope's
     ``collect_games``/``collect_clubs`` flags gate what gets fetched at all —
     with both off the games feed is never requested, so the backend does not
-    pull data nobody asked for.
+    pull data nobody asked for. With ``frontend_only`` on, the pass shrinks
+    to the leagues the frontend registered via /frontend/subscriptions.
     """
     if day is None:
         day = dt.datetime.now(dt.UTC).date().isoformat()
@@ -108,12 +128,19 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
         "warnings": [],
     }
 
-    sources = {s.name: s for s in get_sources()}
     session = get_session()
     try:
         scope = get_scope(session)
         if standings is None:
             standings = scope["collect_standings"]
+
+        # runtime provider switches sit on top of the enabled_providers config
+        flags = get_provider_flags(session, _SOURCE_POOL)
+        disabled = {name for name, on in flags.items() if not on}
+        for name in sorted(disabled):
+            summary["warnings"].append(f"{name} disabled in settings — skipped")
+        sources = {name: source for name, source in
+                   ((s.name, s) for s in get_sources()) if name not in disabled}
 
         blocked = _blocked_names(session, sources)
         for name in sorted(blocked):
@@ -123,6 +150,13 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
             )
 
         league_ids = CATALOG.ids()
+        if scope["frontend_only"]:
+            registered = {row.league_id for row in session.query(models.Subscription).all()}
+            league_ids = [lid for lid in league_ids if lid in registered]
+            if not league_ids:
+                summary["warnings"].append(
+                    "frontend_only mode: no subscriptions registered — nothing to collect"
+                )
         games_map = assignment.assign_games(sources, league_ids, frozenset(blocked))
         standings_map = (
             assignment.assign_standings(sources, league_ids, frozenset(blocked))

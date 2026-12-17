@@ -22,7 +22,7 @@ import time
 from app.config import get_settings
 from app.db import get_session
 from app.services import collector
-from app.services.runtime_settings import get_scope
+from app.services.runtime_settings import get_retention, get_scope
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +71,15 @@ class CollectionScheduler:
                 name, day.isoformat(), summary["games_written"],
                 summary["standings_written"], len(summary["warnings"]),
             )
+        # after the history pass: prune games past the retention window
+        if name == "history":
+            session = get_session()
+            try:
+                purged = collector.purge_old_games(session, get_retention(session))
+                if purged:
+                    log.info("scheduler history pass purged %d games past retention", purged)
+            finally:
+                session.close()
 
     async def _tick(self, now: float | None = None) -> list[str]:
         """Run every due pass; returns the pass names that fired. Testable core."""

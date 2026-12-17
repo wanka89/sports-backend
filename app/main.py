@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api.admin import router as admin_router
+from app.api.frontend import router as frontend_router
 from app.api.routes import router
 from app.config import get_settings
 from app.db import init_db
@@ -46,6 +47,7 @@ app.add_middleware(
 )
 app.include_router(router)
 app.include_router(admin_router)
+app.include_router(frontend_router)
 
 # The server web UI lives in app/static and is served by this same process;
 # mounted last so the API routes above always win.

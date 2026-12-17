@@ -548,32 +548,77 @@ const SCOPE_ROWS = [
     title: "Каталог клубов",
     desc: "Отдельные карточки клубов с эмблемами — помимо клубов, которые встречаются в матчах и таблицах.",
   },
+  {
+    key: "frontend_only",
+    title: "Только по заявкам фронтенда",
+    desc: "Собирать лишь лиги, зарегистрированные фронтендом (PUT /frontend/subscriptions). Пустой список — не собирать ничего.",
+  },
 ];
+
+const PROVIDER_ROWS = [
+  {
+    key: "provider_sportsru",
+    name: "sportsru",
+    title: "Sports.ru",
+    desc: "Календарь и таблицы: РПЛ, КХЛ, F1, UFC, теннис — основной русский источник.",
+  },
+  {
+    key: "provider_championat",
+    name: "championat",
+    title: "Championat.com",
+    desc: "Российские лиги (футбол, хоккей, биатлон); при блоке его подхватывает ESPN.",
+  },
+  {
+    key: "provider_matchtv",
+    name: "matchtv",
+    title: "MatchTV",
+    desc: "ВХЛ, ЖХЛ, Экстракласс — календарь и live-счёт, таблицы не отдаёт.",
+  },
+  {
+    key: "provider_espn",
+    name: "espn",
+    title: "ESPN",
+    desc: "Зарубежные лиги и автоматический fallback при блоке/выключении основных.",
+  },
+];
+
+function toggleRow(key, title, desc, on, changed) {
+  const pill = on
+    ? '<span class="pill pill-ok">включён</span>'
+    : '<span class="pill pill-bad">выключено</span>';
+  return `<div class="setting-row">
+    <label class="checkbox setting-toggle">
+      <input type="checkbox" data-key="${key}" ${on ? "checked" : ""}>
+      <span class="setting-title">${esc(title)}</span>
+    </label>
+    ${pill}${changed ? '<span class="tag">изменено</span>' : ""}
+    <span class="setting-desc">${esc(desc)}</span>
+  </div>`;
+}
 
 async function renderSettings() {
   const data = await api("/admin/settings");
-  const { scope, defaults, env } = data;
+  const { scope, defaults, providers, retention_days, env } = data;
 
-  const rows = SCOPE_ROWS.map((row) => {
-    const on = scope[row.key];
-    const changed = on !== defaults[row.key];
-    const pill = on
-      ? '<span class="pill pill-ok">собирается</span>'
-      : '<span class="pill pill-bad">выключено</span>';
-    return `<div class="setting-row">
-      <label class="checkbox setting-toggle">
-        <input type="checkbox" data-key="${row.key}" ${on ? "checked" : ""}>
-        <span class="setting-title">${esc(row.title)}</span>
-      </label>
-      ${pill}${changed ? '<span class="tag">изменено</span>' : ""}
-      <span class="setting-desc">${esc(row.desc)}</span>
-    </div>`;
+  const scopeRows = SCOPE_ROWS.map((row) => toggleRow(row.key, row.title, row.desc, scope[row.key], scope[row.key] !== defaults[row.key])).join("");
+  const providerRows = PROVIDER_ROWS.map((row) => {
+    const on = providers[row.name] ?? true;
+    return toggleRow(row.key, row.title, row.desc, on, !on); // off = changed from default
   }).join("");
 
   $("#view").innerHTML = `
     <div class="card">
       <h3>Объём сбора <span class="setting-note">переключатели работают сразу — планировщик и ручной сбор их учитывают</span></h3>
-      <div id="scope-rows">${rows}</div>
+      <div id="scope-rows">${scopeRows}</div>
+      <div class="setting-row retention-row">
+        <label class="setting-title" for="retention-input">Хранить историю</label>
+        <input type="number" id="retention-input" data-retention min="1" max="365" step="1" value="${retention_days}">
+        <span class="setting-desc">Итоговые матчи младше этого окна (по умолчанию 14 дней) не удаляются; старше — вычищаются планировщиком. ${retention_days !== 14 ? '<span class="tag">изменено</span>' : ""}</span>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Источники <span class="setting-note">выключение источника останавливает его сбор; его лиги уходят следующему в цепочке</span></h3>
+      <div id="provider-rows">${providerRows}</div>
     </div>
     <div class="card" style="margin-top:16px">
       <h3>Темп и вежливость <span class="setting-note">задаётся в .env, изменение — только с рестартом</span></h3>
@@ -591,27 +636,38 @@ async function renderSettings() {
         <span class="provider-meta">${esc(env.enabled_providers.join(", "))}</span></div>
     </div>`;
 
-  $("#scope-rows").addEventListener("change", async (e) => {
-    const input = e.target.closest("input[data-key]");
-    if (!input) return;
-    const key = input.dataset.key;
-    const value = input.checked;
+  const saveSetting = async (input, label) => {
+    const body = input.dataset.key
+      ? { [input.dataset.key]: input.checked }
+      : { retention_days: Math.max(1, Math.min(365, Number(input.value) || 14)) };
     try {
       const r = await fetch("/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [key]: value }),
+        body: JSON.stringify(body),
       });
       if (!r.ok) throw new Error(`settings -> ${r.status}`);
-      const label = SCOPE_ROWS.find((s) => s.key === key)?.title ?? key;
-      toast(`${label}: ${value ? "включено" : "выключено"} — сохранено`);
+      const tail = input.dataset.key ? (input.checked ? "включено" : "выключено") : `хранить ${body.retention_days} дн.`;
+      toast(`${label}: ${tail} — сохранено`);
       // re-render so pills/"изменено" tags stay honest
       await renderSettings();
     } catch (err) {
       toast(String(err.message), true);
-      input.checked = !input.checked; // roll the checkbox back
+      await renderSettings(); // snap the control back to the server truth
     }
-  });
+  };
+
+  const wire = (el, labels) => {
+    el.addEventListener("change", (e) => {
+      const input = e.target.closest("input[data-key], input[data-retention]");
+      if (!input) return;
+      const label = labels.find((l) => l.key === input.dataset.key)?.title ?? "История";
+      saveSetting(input, label);
+    });
+  };
+  wire($("#scope-rows"), SCOPE_ROWS);
+  wire($("#provider-rows"), PROVIDER_ROWS);
+  wire($("#retention-input").closest(".setting-row"), [{ key: "retention_days" }]);
 }
 
 // ---------------------------------------------------------------- views: api (documentation)
@@ -697,15 +753,27 @@ const ENDPOINTS = [
   },
   {
     method: "GET", path: "/admin/settings",
-    desc: "Runtime-настройки объёма сбора + read-only сводка из .env.",
+    desc: "Runtime-настройки: объём сбора, вкл/выкл источников, окно хранения истории + read-only сводка из .env.",
     params: [],
-    example: { scope: { collect_games: true, collect_standings: true, collect_clubs: true }, defaults: { "…": true }, env: { "…": "…" } },
+    example: { scope: { collect_games: true, collect_standings: true, collect_clubs: true, frontend_only: false }, providers: { sportsru: true, espn: true }, retention_days: 14, defaults: { "…": true }, env: { "…": "…" } },
   },
   {
     method: "PUT", path: "/admin/settings",
-    desc: "Переключить объём сбора: games / standings / clubs. Пустые поля не трогаются.",
+    desc: "Переключить объём сбора, источники (provider_sportsru и т.п.), frontend_only и retention_days. Пустые поля не трогаются.",
     params: [],
-    example: { collect_standings: false },
+    example: { collect_standings: false, provider_matchtv: true, retention_days: 30 },
+  },
+  {
+    method: "GET", path: "/frontend/subscriptions",
+    desc: "Какие лиги зарегистрировал фронтенд и включён ли режим «только по заявкам». Для фронтенда: собираются только эти лиги.",
+    params: [],
+    example: { league_ids: ["soccer/eng.1", "hockey/khl"], frontend_only: true },
+  },
+  {
+    method: "PUT", path: "/frontend/subscriptions",
+    desc: "Зарегистрировать список нужных фронтенду лиг (полная замена). Неизвестные id — 400.",
+    params: [],
+    example: { league_ids: ["soccer/eng.1", "hockey/khl"] },
   },
 ];
 

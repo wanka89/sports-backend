@@ -213,6 +213,31 @@ def test_same_name_different_sport_stays_split(tmp_path, monkeypatch):
     session.close()
 
 
+def test_purge_respects_retention(tmp_path, monkeypatch):
+    """Games older than the retention window are deleted, newer ones stay."""
+    session = _db_setup(tmp_path, monkeypatch)
+    now_ms = int(dt.datetime.now(dt.UTC).timestamp() * 1000)
+    day_ms = 86_400_000
+    # three finished games: 30 days old, 14 days + 1 h old, yesterday
+    old_ms = now_ms - 30 * day_ms
+    edge_ms = now_ms - (14 * day_ms + 3_600_000)
+    recent_ms = now_ms - day_ms
+    for gid, start in (("a", old_ms), ("b", edge_ms), ("c", recent_ms)):
+        session.add(models.Game(
+            id=f"championat:hockey:{gid}", league_id="hockey/khl", source="championat",
+            start_ms=start, state="post", title=f"Game {gid}",
+        ))
+    session.commit()
+
+    from app.services import collector
+    deleted = collector.purge_old_games(session, 14)
+    assert deleted == 2  # the 30-day and the 14-day+1h games go, yesterday stays
+
+    left = {g.id for g in session.query(models.Game).all()}
+    assert left == {"championat:hockey:c"}
+    session.close()
+
+
 def test_admin_collect_endpoint(tmp_path, monkeypatch):
     """POST /admin/collect with a stubbed source: games + tables land in the DB."""
     monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "a.db"))

@@ -75,6 +75,14 @@ async def test_scheduler_runs_due_passes(monkeypatch):
                 "warnings": [], "leagues": []}
 
     monkeypatch.setattr(collector, "collect", fake_collect)
+    # the history pass also prunes past the retention window — stub it out here
+    purged = {"n": 0}
+
+    def fake_purge(session, days):
+        purged["n"] += 1
+        return 0
+
+    monkeypatch.setattr(collector, "purge_old_games", fake_purge)
     sched = scheduler_mod.CollectionScheduler(
         intervals={"live": 10, "scheduled": 100, "history": 3600}
     )
@@ -98,6 +106,7 @@ async def test_scheduler_runs_due_passes(monkeypatch):
     assert await sched._tick(1005.0) == []  # nothing due yet
     fired = await sched._tick(1011.0)
     assert fired == ["live"]  # only live crossed its 10 s interval
+    assert purged["n"] == 1  # exactly one prune, on the history pass
 
 
 async def test_blocked_error_records_one_hour_block(tmp_path, monkeypatch):

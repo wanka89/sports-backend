@@ -25,7 +25,15 @@ from app.core.schemas import (
 )
 from app.db import get_session
 from app.services import collector
-from app.services.runtime_settings import DEFAULTS, get_scope, set_scope
+from app.services.runtime_settings import (
+    DEFAULTS,
+    get_provider_flags,
+    get_retention,
+    get_scope,
+    set_provider_flag,
+    set_retention,
+    set_scope,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -104,37 +112,58 @@ def status() -> StatusOut:
     )
 
 
-@router.get("/settings", response_model=AdminSettingsOut)
-def read_settings() -> AdminSettingsOut:
-    """Live collection scope + defaults + the read-only .env summary."""
-    session = get_session()
-    try:
-        scope = get_scope(session)
-    finally:
-        session.close()
+def _settings_payload(session) -> AdminSettingsOut:
+    """One consistent snapshot of every runtime-editable setting."""
     return AdminSettingsOut(
-        scope=RuntimeScopeOut(**scope),
+        scope=RuntimeScopeOut(**get_scope(session)),
         defaults=RuntimeScopeOut(**DEFAULTS),
+        providers=get_provider_flags(session, collector.provider_names()),
+        retention_days=get_retention(session),
         env=_settings_out(get_settings()),
     )
+
+
+@router.get("/settings", response_model=AdminSettingsOut)
+def read_settings() -> AdminSettingsOut:
+    """Live collection scope + provider switches + retention + .env summary."""
+    session = get_session()
+    try:
+        return _settings_payload(session)
+    finally:
+        session.close()
 
 
 @router.put("/settings", response_model=AdminSettingsOut)
 def write_settings(update: ScopeUpdate) -> AdminSettingsOut:
-    """Flip runtime scope toggles; unset fields stay as they are."""
+    """Flip runtime toggles; unset fields stay as they are.
+
+    Accepts scope booleans, per-provider switches (``provider_<name>``),
+    ``frontend_only`` and ``retention_days`` in one payload.
+    """
     updates = {k: v for k, v in update.model_dump().items() if v is not None}
     if not updates:
         raise HTTPException(400, "Nothing to update — send at least one field")
+
+    pool = collector.provider_names()
+    scope_updates = {k: v for k, v in updates.items() if k in DEFAULTS}
+    provider_updates = {k[len("provider_"):]: v for k, v in updates.items()
+                        if k.startswith("provider_")}
+    unknown = sorted(set(provider_updates) - set(pool))
+    if unknown:
+        raise HTTPException(400, f"unknown providers: {', '.join(unknown)}")
+    retention = updates.get("retention_days")
+
     session = get_session()
     try:
-        scope = set_scope(session, updates)
+        if scope_updates:
+            set_scope(session, scope_updates)
+        for name, value in provider_updates.items():
+            set_provider_flag(session, pool, name, value)
+        if retention is not None:
+            set_retention(session, retention)
+        return _settings_payload(session)
     finally:
         session.close()
-    return AdminSettingsOut(
-        scope=RuntimeScopeOut(**scope),
-        defaults=RuntimeScopeOut(**DEFAULTS),
-        env=_settings_out(get_settings()),
-    )
 
 
 @router.post("/collect", response_model=CollectSummary)

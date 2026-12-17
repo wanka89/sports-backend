@@ -128,6 +128,7 @@ class RuntimeScopeOut(BaseModel):
     collect_games: bool
     collect_standings: bool
     collect_clubs: bool
+    frontend_only: bool   # collect just the leagues the frontend registered
 
 
 class AdminSettingsOut(BaseModel):
@@ -135,6 +136,8 @@ class AdminSettingsOut(BaseModel):
 
     scope: RuntimeScopeOut
     defaults: RuntimeScopeOut
+    providers: dict[str, bool]   # runtime per-source toggles
+    retention_days: int          # history window the backend keeps
     env: SettingsOut
 
 
@@ -144,3 +147,16 @@ class ScopeUpdate(BaseModel):
     collect_games: bool | None = None
     collect_standings: bool | None = None
     collect_clubs: bool | None = None
+    frontend_only: bool | None = None
+    retention_days: int | None = None
+    provider_sportsru: bool | None = None
+    provider_championat: bool | None = None
+    provider_matchtv: bool | None = None
+    provider_espn: bool | None = None
+
+
+class SubscriptionsOut(BaseModel):
+    """What the frontend registered as needed (GET/PUT /frontend/subscriptions)."""
+
+    league_ids: list[str]
+    frontend_only: bool   # current mode: on = backend collects just these

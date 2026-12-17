@@ -141,11 +141,26 @@ class SourceState(Base):
 class AppSetting(Base):
     """Runtime-editable settings (key/value), layered over the .env defaults.
 
-    Currently holds the collection scope ("only fetch what is asked for") so
-    the admin can tell the backend to stop pulling data nobody needs.
+    Holds the collection scope ("only fetch what is asked for"), per-provider
+    on/off toggles ("provider:<name>") and the history retention window
+    ("retention_days").
     """
 
     __tablename__ = "app_settings"
 
     key: Mapped[str] = mapped_column(String, primary_key=True)
     value: Mapped[str] = mapped_column(String)
+
+
+class Subscription(Base):
+    """A league the frontend says it needs.
+
+    The frontend registers its list via ``PUT /frontend/subscriptions``; while
+    the runtime ``frontend_only`` scope is on, the collector fetches nothing
+    except these leagues — the backend works only for the people asking.
+    """
+
+    __tablename__ = "subscriptions"
+
+    league_id: Mapped[str] = mapped_column(String, primary_key=True)
+    updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)

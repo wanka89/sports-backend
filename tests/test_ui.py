@@ -130,8 +130,12 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
     _db_setup(tmp_path, monkeypatch)
     with TestClient(app) as client:
         data = client.get("/admin/settings").json()
-        assert data["scope"] == {"collect_games": True, "collect_standings": True, "collect_clubs": True}
+        assert data["scope"] == {"collect_games": True, "collect_standings": True,
+                                 "collect_clubs": True, "frontend_only": False}
         assert data["defaults"]["collect_games"] is True
+        assert data["providers"] == {"sportsru": True, "championat": True,
+                                     "matchtv": True, "espn": True}
+        assert data["retention_days"] == 14
         assert data["env"]["live_poll_seconds"] == 60
 
         upd = client.put("/admin/settings", json={"collect_standings": False})
@@ -144,6 +148,126 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
 
         # empty update -> 400, not a silent no-op
         assert client.put("/admin/settings", json={}).status_code == 400
+
+
+def test_provider_and_retention_roundtrip(tmp_path, monkeypatch):
+    """Per-source switches and the retention window persist at runtime."""
+    _db_setup(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        upd = client.put("/admin/settings", json={"provider_matchtv": False, "retention_days": 30})
+        assert upd.status_code == 200
+        assert upd.json()["providers"]["matchtv"] is False
+        assert upd.json()["providers"]["sportsru"] is True   # untouched stays on
+        assert upd.json()["retention_days"] == 30
+
+        # a later GET still sees both
+        data = client.get("/admin/settings").json()
+        assert data["providers"]["matchtv"] is False
+        assert data["retention_days"] == 30
+
+        # retention is clamped server-side, unknown provider -> 400
+        assert client.put("/admin/settings", json={"retention_days": 9999}).json()["retention_days"] == 365
+        assert client.put("/admin/settings", json={"provider_nope": False}).status_code == 400
+
+
+def test_frontend_subscription_endpoints(tmp_path, monkeypatch):
+    """The frontend registers its league list; unknown ids are rejected."""
+    _db_setup(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        r = client.get("/frontend/subscriptions").json()
+        assert r == {"league_ids": [], "frontend_only": False}
+
+        upd = client.put("/frontend/subscriptions",
+                         json={"league_ids": ["soccer/eng.1", "hockey/khl"]}).json()
+        assert upd["league_ids"] == ["hockey/khl", "soccer/eng.1"]  # sorted
+        assert upd["frontend_only"] is False
+
+        # replacing the list is wholesale, not additive
+        client.put("/frontend/subscriptions", json={"league_ids": ["soccer/rus.1"]})
+        assert client.get("/frontend/subscriptions").json()["league_ids"] == ["soccer/rus.1"]
+
+        assert client.put("/frontend/subscriptions",
+                          json={"league_ids": ["soccer/nope"]}).status_code == 400
+
+
+def test_provider_toggle_gates_collect(tmp_path, monkeypatch):
+    """A switched-off provider is skipped entirely, its league is not fetched."""
+    _db_setup(tmp_path, monkeypatch)
+    from app.services import collector
+
+    calls = {"fetch": 0}
+
+    class FakeSource:
+        name = "sportsru"
+
+        def supports(self, league_id: str) -> bool:
+            return True
+
+        async def fetch(self, leagues, day):
+            calls["fetch"] += 1
+            raise AssertionError("disabled provider must not be fetched")
+
+        async def fetch_standings(self, league_id):
+            return None
+
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
+
+    with TestClient(app) as client:
+        client.put("/admin/settings", json={"provider_sportsru": False})
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert calls["fetch"] == 0
+        assert summary["games_written"] == 0
+        assert any("sportsru disabled" in w for w in summary["warnings"])
+
+
+def test_frontend_only_mode(tmp_path, monkeypatch):
+    """With frontend_only on, just the registered leagues are collected."""
+    _db_setup(tmp_path, monkeypatch)
+    from app.services import collector
+
+    seen: list[list[str]] = []
+
+    class FakeSource:
+        name = "sportsru"
+
+        def supports(self, league_id: str) -> bool:
+            return True
+
+        async def fetch(self, leagues, day):
+            seen.append(list(leagues))
+            return SourceResult(
+                provider="sportsru",
+                games=[GameRecord(
+                    id=f"sportsru:soccer:{i}", league_id=lid, source="sportsru",
+                    start_ms=_ms(16, 18), state="pre",
+                    home=SideRecord(provider="sportsru", provider_id=f"h{i}", name="A"),
+                    away=SideRecord(provider="sportsru", provider_id=f"a{i}", name="B"),
+                ) for i, lid in enumerate(leagues)],
+            )
+
+        async def fetch_standings(self, league_id):
+            return None
+
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
+
+    with TestClient(app) as client:
+        # registered subscription -> the pass narrows to it
+        client.put("/frontend/subscriptions", json={"league_ids": ["soccer/rus.1"]})
+        client.put("/admin/settings", json={"frontend_only": True})
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert summary["games_written"] == 1
+        assert seen and seen[-1] == ["soccer/rus.1"]
+
+        # empty registry -> nothing is fetched at all
+        client.put("/frontend/subscriptions", json={"league_ids": []})
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert summary["games_written"] == 0
+        assert any("no subscriptions registered" in w for w in summary["warnings"])
+
+        # mode off -> the full catalog is back
+        client.put("/admin/settings", json={"frontend_only": False})
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert summary["games_written"] >= 2
 
 
 def test_cors_open(tmp_path, monkeypatch):
