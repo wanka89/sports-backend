@@ -1,76 +1,128 @@
 # sports-backend
 
-Backend for a sports app. It **collects and stores** sports data — live scores,
-fixtures, standings, match cards and club artwork — from public data sources,
-and serves **ready-made data** to the frontend over a REST API. The frontend
-only consumes finished payloads; all parsing, normalization and scheduling
+Backend for a sports app. It **collects** sports data — live scores, fixtures,
+standings, match cards and club artwork — from public sources, and serves
+**ready-made JSON** to the frontend over a REST API. The frontend never calls
+providers directly: all parsing, normalization, deduplication and scheduling
 happen here.
 
-## Architecture
-
 ```
-app/
-  main.py            FastAPI app (lifespan inits DB + seeds leagues)
-  config.py          Settings (env / .env)
-  db.py              SQLite engine, session, schema init + league seeding
-  collect.py         SourceResult -> DB rows (idempotent upsert)
-  api/routes.py      REST API (read-only; never calls a provider)
-  core/
-    models.py        SQLAlchemy models: League, Club, ClubIdentity, Game, Standing
-    leagues.py       League catalog (sport/slug ids, countries, flags)
-    schemas.py       Pydantic response schemas (the shapes the frontend gets)
-    sources/
-      base.py        Source abstraction (SideRecord / GameRecord / SourceResult)
-      sportsru.py    (stage 2) custom sports.ru page parser
+Source.fetch() → SourceResult → collect.persist() → SQLite → REST API → frontend
+                        ↑
+      scheduler (live / scheduled / history) drives the collector on timers
 ```
 
-Data flow: **Source.fetch() -> SourceResult -> collect.persist() -> SQLite -> API -> frontend.**
+## Providers
 
-Providers are swappable behind the `Source` interface. The **sports.ru parser is
-the first active source**; ESPN / Championat / MatchTV / KHL / NHL are kept as
-future adapters under the same contract.
+Four swappable parsers behind the same `Source` interface
+(`app/core/sources/`):
+
+| Provider | Data | Notes |
+|---|---|---|
+| **sports.ru** | fixtures + standings for Russian leagues (RPL, KHL) | JSON endpoints, season keys normalized to `2026/2027` |
+| **championat.com** | fixtures + standings for the same Russian set | cookie `unity_pause_sso=1`, tournament ids resolved at runtime and cached 24h |
+| **matchtv.ru** | fixtures + live scores for 5 leagues (`matchtv.*`: VHL, MHL, WHL, VTB, Ekstraclasa) | no standings — MatchTV's season registry 404s for these leagues |
+| **ESPN** | fixtures + standings for uncovered leagues (sco.1, eng.2, eng.fa, por.1, ned.1, tur.1, mlb) **and** as fallback for the championat set | site.api.espn.com; Russian club/conference/status names localized at ingestion |
+
+**Provider assignment** (`app/core/sources/assignment.py`): each league has
+exactly one owner for games and one for standings, chosen as the first
+available (enabled, unblocked) provider in the chain. A blocked (403/429 →
+1h block) or runtime-disabled provider hands its leagues to the next in
+chain — collection never breaks on a single bad provider.
+
+**Club merging** (`app/collect.py`): a new club identity links to an existing
+club when the same sport already has a club with an equal normalized name
+(lowercase, ё→е, quotes/punctuation → spaces), so the same club from two
+sources is not duplicated.
 
 ## Data model
 
-- **League** — competition keyed by `sport/slug` (e.g. `soccer/rus.1`, `hockey/khl`).
-- **Club** — canonical team; one **ClubIdentity** row per `(provider, provider_id)`
-  so the same club from two sources is linked, artwork kept.
-- **Game** — a match with two sides, live score, state (`pre` / `live` / `post`),
-  winner, status text.
-- **Standing** — one row of a league standings table per season.
+- **League** — competition keyed by `sport/slug` (e.g. `soccer/rus.1`,
+  `hockey/khl`). 29 leagues in the built-in catalog; all names in Russian.
+- **Club** — canonical team (scoped per sport); one **ClubIdentity** row per
+  `(provider, provider_id)`, artwork kept.
+- **Game** — a match with two sides; state `pre` / `live` / `post`; scores
+  only for non-`pre`, status text (period/minute) only for `live`. Times are
+  UTC epoch milliseconds (`start_ms` / `end_ms`).
+- **Standing** — one row of a league standings table per season
+  (delete-and-insert per `(league_id, season)`).
+- Game ids are `<provider>:<sport>:<provider id>` (e.g.
+  `championat:hockey:4242`).
+
+Also: **SourceState** (per-provider rate limiting / block window),
+**AppSetting** (runtime settings), **Subscription** (frontend league
+registrations).
 
 ## API
 
+Read-only public routes (never call providers):
+
 | Method | Path | Description |
 |---|---|---|
-| GET | `/health` | status, db ok, enabled providers |
+| GET | `/health` | status, db ok, providers |
 | GET | `/leagues` | league catalog |
 | GET | `/leagues/games?league_id=soccer/rus.1&date=2026-12-16` | games for a league on a day |
-| GET | `/leagues/standings?league_id=soccer/rus.1&season=` | standings table |
+| GET | `/games/day?date=2026-12-16` | all games for a day, every league |
+| GET | `/leagues/standings?league_id=hockey/khl&season=` | standings (empty season = latest) |
 | GET | `/clubs` | clubs (paginated) |
 | GET | `/clubs/{club_id}` | one club |
 | GET | `/games/{game_id}` | one match card |
 
-Interactive docs at `/docs` when the server runs.
+Admin & frontend integration:
 
-## Run
+| Method | Path | Description |
+|---|---|---|
+| GET | `/admin/status` | dashboard payload for the web UI |
+| GET/PUT | `/admin/settings` | runtime settings: collection scope, provider flags, retention |
+| POST | `/admin/collect` | manual collection run |
+| GET/PUT | `/frontend/subscriptions` | frontend registers the leagues it needs (full replace; unknown ids → 400) |
+
+Interactive docs at `/docs`. CORS is open to all (the frontend is a separate
+app); the web UI under `app/static/` is mounted at `/` **last**, so API
+routes always win.
+
+## Scheduler & runtime control
+
+| Pass | Interval | What it does |
+|---|---|---|
+| `live` | 60 s | today's games — live scores and status of ongoing matches |
+| `scheduled` | 30 min | today + tomorrow + standings refresh |
+| `history` | 6 h | yesterday — final scores of finished games, then purge |
+
+Runtime settings (stored in DB, editable via `/admin/settings` or the web
+UI): collection scope (`collect_games` / `collect_standings` /
+`collect_clubs`), per-provider on/off flags, `frontend_only` (collect just
+the subscribed leagues; empty subscriptions = collect nothing), and
+`retention_days` (default 14; the history pass deletes older games).
+
+Politeness: 5 s minimum gap between provider calls, 403/429 → block that
+provider for 1 hour (others keep working), 4 MB response cap.
+
+## Web UI
+
+A no-build vanilla SPA at `app/static/` (`index.html` + `style.css` +
+`app.js`), Russian, dark graphite theme with amber accent (`#f59e0b`),
+six views: **Overview** (DB stats, providers, scheduler), **Collect**
+(manual run + results), **Game calendar** (day strip ±7, games grouped by
+sport, live first), **Standings**, **Settings** (runtime toggles),
+**API** (endpoint docs + frontend integration guide). Responsive down to
+phone widths (390px): sidebar becomes a header, the grid collapses, wide
+standings scroll horizontally.
+
+## Run & test
 
 ```bash
 python -m venv .venv
 .venv\Scripts\pip install -e ".[dev]"        # Windows
 # or: pip install -e ".[dev]"
 
-uvicorn app.main:app --reload                 # dev server on :8000
-pytest                                        # tests
+.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000   # dev server
+.venv\Scripts\python.exe -m pytest tests/ -q                    # tests
+.venv\Scripts\python.exe -m ruff check app tests                # linter
 ```
 
-Database defaults to `./data/sports.db` (SQLite). Override with `SPORTS_DATABASE_URL`.
-
-## Status
-
-- **Stage 1 (done):** project scaffold, core models, league catalog, source
-  abstraction, collector, REST API, tests.
-- **Stage 2:** sports.ru page parser (custom).
-- **Stage 3:** storage tuning + richer API (match cards, artwork).
-- **Stage 4:** collection scheduler (live/scheduled/history cadence).
-- **Stage 5:** future providers (ESPN / Championat / MatchTV / KHL / NHL).
+Database defaults to `./data/sports.db` (SQLite, disposable; overridden with
+`SPORTS_DATABASE_URL`). Other settings — env / `.env` with the `SPORTS_`
+prefix (see `app/config.py`): provider list, poll intervals, politeness
+limits. **Schema changes need a manual DB delete** — `create_all` does not
+`ALTER TABLE`.
