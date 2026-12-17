@@ -84,7 +84,7 @@ BUILTIN: list[League] = [
     _basketball(VTB, "Единая лига ВТБ", frozenset(), "matchtv"),
     # -- American sports --
     League("football/nfl", "НФЛ", "football", "US sports", frozenset({"US", "CA"})),
-    _basketball("baseball/mlb", "МЛБ", frozenset({"US", "CA", "DO"}), "espn"),
+    League("baseball/mlb", "МЛБ", "baseball", "US sports", frozenset({"US", "CA", "DO"}), source_hint="espn"),
     # -- Motorsport / fighting / tennis (event leagues, no teams) --
     League("racing/f1", "Формула-1", "racing", "Motorsport", None, home_first=False, event=True),
     League("mma/ufc", "UFC", "mma", "Fighting", None, home_first=False, event=True),

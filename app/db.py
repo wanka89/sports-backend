@@ -64,10 +64,16 @@ def _seed_leagues() -> None:
                         source_hint=lg.source_hint,
                     )
                 )
-            elif existing.name != lg.name:
-                # the catalog renamed a league (stage-12 localisation) — the
-                # DB copy follows, ids never change
-                existing.name = lg.name
+            else:
+                # catalog metadata may change (renames in stage 12, sport
+                # fixes like baseball/mlb) — the DB copy follows, ids never
+                # change; create_all does not ALTER existing rows
+                if existing.name != lg.name:
+                    existing.name = lg.name
+                if existing.sport != lg.sport:
+                    existing.sport = lg.sport
+                if existing.group != lg.group:
+                    existing.group = lg.group
         session.commit()
     finally:
         session.close()

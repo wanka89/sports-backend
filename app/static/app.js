@@ -123,7 +123,7 @@ const VIEW_META = {
 const SPORT_LABELS = {
   soccer: "Футбол", hockey: "Хоккей", basketball: "Баскетбол",
   tennis: "Теннис", mma: "ММА", volleyball: "Волейбол",
-  football: "Амер. футбол", racing: "Автоспорт", cricket: "Крикет",
+  football: "Амер. футбол", baseball: "Бейсбол", racing: "Автоспорт", cricket: "Крикет",
   other: "Разное",
 };
 const sportLabel = (s) => SPORT_LABELS[s] ?? s;
@@ -434,7 +434,7 @@ function renderGamesList() {
 
 // Group games by sport (catalog sport order); each section gets a header and
 // a two-column grid of cards.
-const SPORT_ORDER = ["hockey", "basketball", "soccer", "mma", "tennis", "racing", "cricket", "football", "volleyball", "other"];
+const SPORT_ORDER = ["hockey", "basketball", "baseball", "soccer", "mma", "tennis", "racing", "cricket", "football", "volleyball", "other"];
 
 function sportSections(games) {
   const groups = {};
