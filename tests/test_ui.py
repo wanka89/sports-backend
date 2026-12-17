@@ -55,9 +55,12 @@ def _seed(tmp_path, monkeypatch):
         ],
         clubs=[],
     ))
-    # bookkeeping rows the status endpoint should surface
+    # bookkeeping rows the status endpoint should surface; the block expiry is
+    # relative to *now* so the test does not rot as the calendar moves on
     session.add(models.SourceState(provider="sportsru", last_ok_ms=_ms(16, 1)))
-    session.add(models.SourceState(provider="championat", last_error="SSO wall?", blocked_until_ms=_ms(17, 0)))
+    now_ms = int(dt.datetime.now(dt.UTC).timestamp() * 1000)
+    session.add(models.SourceState(provider="championat", last_error="SSO wall?",
+                                   blocked_until_ms=now_ms + 3_600_000))
     session.commit()
     session.close()
 
