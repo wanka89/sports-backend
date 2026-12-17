@@ -1,10 +1,11 @@
-"""Russian names for ESPN's English payload (stage-12 localisation).
+"""Russian translations for ESPN's English payload (stages 12 + 16).
 
-ESPN's site API serves everything in English; championat/sportsru/MatchTV
-already answer in Russian, so this mapping is the only piece missing for a
-fully Russian API. Translation happens at ingestion: the collector stores
-Russian club names, and the API serves what is in the DB — the frontend
-never sees English for these leagues.
+Since stage 16 the DB stores English as the canonical club name (``Club.name``)
+with the Russian translation alongside it (``Club.name_ru``), so the API can
+serve either language per request (``?lang=ru``). This module is the
+translation layer: the ESPN parser keeps English names and looks up ``CLUB_RU``
+to fill ``name_ru``; the API applies ``club_ru`` / ``conference_ru`` /
+``status_text_ru`` when rendering Russian responses.
 
 Two dictionaries plus helpers:
 
@@ -12,8 +13,8 @@ Two dictionaries plus helpers:
   sports media use (Манчестер Сити, ПСЖ, Бавария Мюнхен, Бостон Селтикс...).
   Keys are ESPN's exact ``displayName`` values, so a lookup miss just means
   ESPN renamed something — the English name passes through unchanged.
-* ``conference_ru`` — ESPN's hockey/basketball conference labels.
-* ``period_ru`` — live-clock text: ESPN says "P3, 12:34", Russian says
+* ``CONFERENCE_RU`` — ESPN's hockey/basketball conference labels.
+* ``status_text_ru`` — live-clock text: ESPN says "P3, 12:34", Russian says
   "3-й период, 12:34" (soccer: halves, basketball: quarters, baseball: innings).
 
 Cup competitions (FA Cup, UCL, UEL) pull teams from any club country, so the
@@ -410,3 +411,21 @@ def period_ru(sport: str, period: int | None, clock: str) -> str:
         suffix = "я" if sport == "basketball" else "й"  # 1-я четверть / 1-й период
         return f"{period}-{suffix} {noun}, {clock}"
     return clock
+
+
+def status_text_ru(stored: str | None, sport: str) -> str | None:
+    """Stored ESPN clock text ("P3, 12:34") -> Russian, for ``?lang=ru``.
+
+    Non-ESPN statuses (championat/matchtv already write Russian) pass through.
+    """
+    if not stored:
+        return None
+    text = stored.strip()
+    if text.startswith("P") and "," in text:
+        period_part, _, clock = text.partition(",")
+        try:
+            period = int(period_part[1:])
+        except ValueError:
+            return stored
+        return period_ru(sport, period, clock.strip())
+    return stored

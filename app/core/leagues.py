@@ -1,10 +1,11 @@
 """League catalog.
 
 Port of the Android app's ``Leagues`` registry: each competition has a stable
-``sport/slug`` id, display name, sport/group, the countries it is on by default
-in (``countries``; ``None`` = everywhere, empty = nowhere until picked), and
-flags the collectors and API rely on (home-first ordering, event-style leagues
-with no teams). Static reference data shared by every source.
+``sport/slug`` id, display names (Russian canonical + English), sport/group,
+the countries it is on by default in (``countries``; ``None`` = everywhere,
+empty = nowhere until picked), and flags the collectors and API rely on
+(home-first ordering, event-style leagues with no teams). Static reference
+data shared by every source.
 """
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class League:
     id: str
-    name: str
+    name: str                      # Russian (canonical in DB)
+    name_en: str                  # English
     sport: str
     group: str = ""
     countries: frozenset[str] | None = None  # None = global/on-everywhere; empty = off until picked
@@ -38,58 +40,58 @@ VTB = "basketball/matchtv.vtb"
 EKSTRAKLASA = "soccer/matchtv.pol.1"
 
 
-def _football(id_: str, name: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
-    return League(id_, name, "soccer", "Football", countries, home_first=True, source_hint=hint)
+def _football(id_: str, name: str, name_en: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
+    return League(id_, name, name_en, "soccer", "Football", countries, home_first=True, source_hint=hint)
 
 
-def _hockey(id_: str, name: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
-    return League(id_, name, "hockey", "Hockey", countries, home_first=True, source_hint=hint)
+def _hockey(id_: str, name: str, name_en: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
+    return League(id_, name, name_en, "hockey", "Hockey", countries, home_first=True, source_hint=hint)
 
 
-def _basketball(id_: str, name: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
-    return League(id_, name, "basketball", "Basketball", countries, home_first=True, source_hint=hint)
+def _basketball(id_: str, name: str, name_en: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
+    return League(id_, name, name_en, "basketball", "Basketball", countries, home_first=True, source_hint=hint)
 
 
-def _cricket(id_: str, name: str, countries: frozenset[str] | None) -> League:
-    return League(id_, name, "cricket", "Cricket", countries, home_first=True)
+def _cricket(id_: str, name: str, name_en: str, countries: frozenset[str] | None) -> League:
+    return League(id_, name, name_en, "cricket", "Cricket", countries, home_first=True)
 
 
 BUILTIN: list[League] = [
     # -- Football: international top flights --
-    _football("soccer/eng.1", "Премьер-лига", None, "espn"),
-    _football("soccer/uefa.champions", "Лига чемпионов", None, "espn"),
-    _football("soccer/uefa.europa", "Лига Европы", frozenset({"GB", "IE", "ES", "IT", "DE", "FR", "PT", "NL"}), "espn"),
-    _football("soccer/eng.2", "Чемпионшип", frozenset({"GB", "IE"}), "espn"),
-    _football("soccer/eng.fa", "Кубок Англии", frozenset({"GB", "IE"}), "espn"),
-    _football("soccer/sco.1", "Премьер-лига Шотландии", frozenset({"GB"}), "espn"),
-    _football("soccer/esp.1", "Ла Лига", frozenset({"ES", "MX", "AR", "CO"}), "espn"),
-    _football("soccer/ita.1", "Серия А", frozenset({"IT"}), "espn"),
-    _football("soccer/ger.1", "Бундеслига", frozenset({"DE", "AT", "CH"}), "espn"),
-    _football("soccer/fra.1", "Лига 1", frozenset({"FR", "BE", "CH"}), "espn"),
-    _football("soccer/por.1", "Лига Португалии", frozenset({"PT"}), "espn"),
-    _football("soccer/ned.1", "Эредивизи", frozenset({"NL", "BE"}), "espn"),
-    _football("soccer/tur.1", "Суперлига", frozenset({"TR"}), "espn"),
-    _football("soccer/usa.1", "МЛС", frozenset({"US", "CA"}), "espn"),
+    _football("soccer/eng.1", "Премьер-лига", "Premier League", None, "espn"),
+    _football("soccer/uefa.champions", "Лига чемпионов", "UEFA Champions League", None, "espn"),
+    _football("soccer/uefa.europa", "Лига Европы", "UEFA Europa League", frozenset({"GB", "IE", "ES", "IT", "DE", "FR", "PT", "NL"}), "espn"),
+    _football("soccer/eng.2", "Чемпионшип", "Championship", frozenset({"GB", "IE"}), "espn"),
+    _football("soccer/eng.fa", "Кубок Англии", "FA Cup", frozenset({"GB", "IE"}), "espn"),
+    _football("soccer/sco.1", "Премьер-лига Шотландии", "Scottish Premiership", frozenset({"GB"}), "espn"),
+    _football("soccer/esp.1", "Ла Лига", "La Liga", frozenset({"ES", "MX", "AR", "CO"}), "espn"),
+    _football("soccer/ita.1", "Серия А", "Serie A", frozenset({"IT"}), "espn"),
+    _football("soccer/ger.1", "Бундеслига", "Bundesliga", frozenset({"DE", "AT", "CH"}), "espn"),
+    _football("soccer/fra.1", "Лига 1", "Ligue 1", frozenset({"FR", "BE", "CH"}), "espn"),
+    _football("soccer/por.1", "Лига Португалии", "Liga Portugal", frozenset({"PT"}), "espn"),
+    _football("soccer/ned.1", "Эредивизи", "Eredivisie", frozenset({"NL", "BE"}), "espn"),
+    _football("soccer/tur.1", "Суперлига", "Süper Lig", frozenset({"TR"}), "espn"),
+    _football("soccer/usa.1", "МЛС", "MLS", frozenset({"US", "CA"}), "espn"),
     # -- Football: Russia / CIS (sports.ru focus) --
-    _football(RPL, "Российская Премьер-лига", frozenset(), "sportsru"),
-    _football(EKSTRAKLASA, "Экстракласс", frozenset(), "matchtv"),
+    _football(RPL, "Российская Премьер-лига", "Russian Premier League", frozenset(), "sportsru"),
+    _football(EKSTRAKLASA, "Экстракласс", "Ekstraklasa", frozenset(), "matchtv"),
     # -- Hockey --
-    _hockey("hockey/nhl", "НХЛ", frozenset({"US", "CA"}), "nhl"),
-    _hockey(KHL, "КХЛ", frozenset(), "sportsru"),
-    _hockey(VHL, "ВХЛ", frozenset(), "matchtv"),
-    _hockey(MHL, "МХЛ", frozenset(), "matchtv"),
-    _hockey(WHL, "Женская хоккейная лига", frozenset(), "matchtv"),
+    _hockey("hockey/nhl", "НХЛ", "NHL", frozenset({"US", "CA"}), "nhl"),
+    _hockey(KHL, "КХЛ", "KHL", frozenset(), "sportsru"),
+    _hockey(VHL, "ВХЛ", "VHL", frozenset(), "matchtv"),
+    _hockey(MHL, "МХЛ", "MHL", frozenset(), "matchtv"),
+    _hockey(WHL, "Женская хоккейная лига", "Women's Hockey League", frozenset(), "matchtv"),
     # -- Basketball --
-    _basketball("basketball/nba", "НБА", frozenset({"US", "CA", "PH"}), "espn"),
-    _basketball(VTB, "Единая лига ВТБ", frozenset(), "matchtv"),
+    _basketball("basketball/nba", "НБА", "NBA", frozenset({"US", "CA", "PH"}), "espn"),
+    _basketball(VTB, "Единая лига ВТБ", "VTB United League", frozenset(), "matchtv"),
     # -- American sports --
-    League("football/nfl", "НФЛ", "football", "US sports", frozenset({"US", "CA"})),
-    League("baseball/mlb", "МЛБ", "baseball", "US sports", frozenset({"US", "CA", "DO"}), source_hint="espn"),
+    League("football/nfl", "НФЛ", "NFL", "football", "US sports", frozenset({"US", "CA"})),
+    League("baseball/mlb", "МЛБ", "MLB", "baseball", "US sports", frozenset({"US", "CA", "DO"}), source_hint="espn"),
     # -- Motorsport / fighting / tennis (event leagues, no teams) --
-    League("racing/f1", "Формула-1", "racing", "Motorsport", None, home_first=False, event=True),
-    League("mma/ufc", "UFC", "mma", "Fighting", None, home_first=False, event=True),
-    League("tennis/atp", "ATP", "tennis", "Tennis", None, home_first=False, event=True),
-    League("tennis/wta", "WTA", "tennis", "Tennis", None, home_first=False, event=True),
+    League("racing/f1", "Формула-1", "Formula 1", "racing", "Motorsport", None, home_first=False, event=True),
+    League("mma/ufc", "UFC", "UFC", "mma", "Fighting", None, home_first=False, event=True),
+    League("tennis/atp", "ATP", "ATP", "tennis", "Tennis", None, home_first=False, event=True),
+    League("tennis/wta", "WTA", "WTA", "tennis", "Tennis", None, home_first=False, event=True),
 ]
 
 

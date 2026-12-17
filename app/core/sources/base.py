@@ -58,6 +58,7 @@ class SideRecord:
     provider: str
     provider_id: str | None
     name: str
+    name_ru: str | None = None   # Russian translation when the source gives one (ESPN via CLUB_RU)
     short_name: str | None = None
     logo_url: str | None = None
     score: str | None = None
@@ -89,6 +90,7 @@ class ClubRecord:
     provider: str
     provider_id: str
     name: str
+    name_ru: str | None = None
     short_name: str | None = None
     logo_url: str | None = None
 
@@ -106,6 +108,7 @@ class StandingRow:
     season: str
     provider_id: str | None
     name: str
+    name_ru: str | None = None
     position: int = 0
     played: int = 0
     won: int = 0

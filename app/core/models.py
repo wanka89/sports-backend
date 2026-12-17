@@ -32,7 +32,8 @@ class League(Base):
     __tablename__ = "leagues"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    name: Mapped[str] = mapped_column(String)
+    name: Mapped[str] = mapped_column(String)            # Russian (catalog canonical)
+    name_en: Mapped[str | None] = mapped_column(String, nullable=True)  # English name
     sport: Mapped[str] = mapped_column(String)          # soccer, hockey, basketball, ...
     group: Mapped[str] = mapped_column(String, default="")
     country: Mapped[str | None] = mapped_column(String, nullable=True)  # comma-separated ISO-2 list; None = global
@@ -50,7 +51,9 @@ class Club(Base):
     __tablename__ = "clubs"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    name: Mapped[str] = mapped_column(String)
+    name: Mapped[str] = mapped_column(String)            # source-language name (ESPN: English, RU feeds: Russian)
+    name_en: Mapped[str | None] = mapped_column(String, nullable=True)  # English translation (later: alias table)
+    name_ru: Mapped[str | None] = mapped_column(String, nullable=True)  # Russian translation (ESPN clubs via CLUB_RU)
     short_name: Mapped[str | None] = mapped_column(String, nullable=True)
     sport: Mapped[str] = mapped_column(String, default="")  # merge scope: soccer/hockey/basketball/...
     logo_url: Mapped[str | None] = mapped_column(String, nullable=True)

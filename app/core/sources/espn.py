@@ -38,7 +38,7 @@ import re
 import httpx
 
 from app.config import get_settings
-from app.core.espn_localize import club_ru, conference_ru, period_ru
+from app.core.espn_localize import CLUB_RU
 from app.core.sources.base import (
     GameRecord,
     RateLimiter,
@@ -147,19 +147,22 @@ def _start_ms(iso: str | None) -> tuple[int | None, bool]:
     return int(when.timestamp() * 1000), True
 
 
-def _status_text(status: dict | None, sport: str) -> str | None:
+def _status_text(status: dict | None) -> str | None:
     """Live clock text for an in-progress game, else ``None``.
 
     The clock fields (``displayClock``/``period``) sit on the event status;
     the lifecycle name/state sit one level down in ``status.type``.
     Finished rows ("FT", "Final/OT") carry shortDetail but show no clock.
-    ESPN's "P3, 12:34" is rendered the Russian way: "3-й период, 12:34".
+
+    Stored in ESPN's own form ("P3, 12:34"); the API renders it per request
+    language (``espn_localize.status_text_ru`` for Russian).
     """
     if not status:
         return None
     clock = (status.get("displayClock") or "").strip()
     if clock and clock != "0:00":
-        return period_ru(sport, status.get("period"), clock)
+        period = status.get("period")
+        return f"P{period}, {clock}" if period else clock
     return None
 
 
@@ -169,10 +172,12 @@ def _side_record(comp: dict | None, with_score: bool) -> SideRecord | None:
         return None
     team = comp.get("team") or {}
     score = comp.get("score")
+    raw_name = team.get("displayName") or team.get("name") or ""
     return SideRecord(
         provider=PROVIDER,
         provider_id=str(team["id"]) if team.get("id") else None,
-        name=club_ru(team.get("displayName") or team.get("name") or ""),
+        name=raw_name,  # English canonical; the Russian goes to name_ru
+        name_ru=CLUB_RU.get(raw_name) or None,
         logo_url=team.get("logo") or None,
         score=str(score) if with_score and score not in (None, "") else None,
         winner=bool(comp.get("winner")),
@@ -210,7 +215,7 @@ def _to_game(event: dict, league_id: str) -> GameRecord | None:
         source=PROVIDER,
         start_ms=start_ms,
         state=state,
-        status_text=_status_text(status, sport) if state == "live" else None,
+        status_text=_status_text(status) if state == "live" else None,
         # ESPN's "Arsenal at Chelsea" -> "Chelsea — Arsenal" (home-first, ru)
         title=f"{home.name} — {away.name}" if home.name and away.name else "",
         home=home,
@@ -247,6 +252,7 @@ def _rows_from_entries(entries: list[dict], league_id: str, season: str,
     rows: list[StandingRow] = []
     for rank, entry in enumerate(entries, start=1):
         team = entry.get("team") or {}
+        name = team.get("displayName") or team.get("name") or ""
         stats = entry.get("stats") or []
         won = _stat(stats, "wins") or 0
         lost = _stat(stats, "losses") or 0
@@ -268,7 +274,8 @@ def _rows_from_entries(entries: list[dict], league_id: str, season: str,
                 league_id=league_id,
                 season=season,
                 provider_id=str(team["id"]) if team.get("id") else None,
-                name=club_ru(team.get("displayName") or team.get("name") or ""),
+                name=name,
+                name_ru=CLUB_RU.get(name) or None,
                 logo_url=logo,
                 position=rank,
                 played=played,
@@ -278,7 +285,7 @@ def _rows_from_entries(entries: list[dict], league_id: str, season: str,
                 points=_stat(stats, "points") or 0,
                 goals_for=goals_for,
                 goals_against=goals_against,
-                conference=conference_ru(conference),
+                conference=conference,  # ESPN English; the API localises for ru
             )
         )
     return rows

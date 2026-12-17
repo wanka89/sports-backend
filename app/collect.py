@@ -93,6 +93,9 @@ def _resolve_club(session: Session, side: SideRecord,
     if identity is not None:
         identity.provider_name = side.name or identity.provider_name
         identity.logo_url = side.logo_url or identity.logo_url
+        club = session.get(models.Club, identity.club_id)
+        if club is not None and side.name_ru and club.name_ru != side.name_ru:
+            club.name_ru = side.name_ru  # keep the Russian translation fresh
         if cache is not None:
             cache.by_identity[identity_key] = identity.club_id
         return identity.club_id
@@ -115,12 +118,15 @@ def _resolve_club(session: Session, side: SideRecord,
             club = models.Club(
                 id=club_id,
                 name=side.name,
+                name_ru=side.name_ru,
                 short_name=side.short_name,
                 sport=sport,
                 logo_url=side.logo_url,
                 updated_ms=_now_ms(),
             )
             session.add(club)
+        elif club.name_ru is None and side.name_ru:
+            club.name_ru = side.name_ru
 
     # attach this provider identity
     session.add(
@@ -192,6 +198,7 @@ def persist(session: Session, result: SourceResult, *, games: bool = True, clubs
                     provider=c.provider,
                     provider_id=c.provider_id,
                     name=c.name,
+                    name_ru=c.name_ru,
                     short_name=c.short_name,
                     logo_url=c.logo_url,
                 ),
@@ -225,6 +232,7 @@ def persist_standings(session: Session, table: StandingTable) -> int:
                 provider=row.provider,
                 provider_id=row.provider_id,
                 name=row.name,
+                name_ru=row.name_ru,
                 logo_url=row.logo_url,
             ),
         )

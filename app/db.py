@@ -55,6 +55,7 @@ def _seed_leagues() -> None:
                     models.League(
                         id=lg.id,
                         name=lg.name,
+                        name_en=lg.name_en,
                         sport=lg.sport,
                         group=lg.group,
                         country=",".join(sorted(lg.countries)) if lg.countries is not None else None,
@@ -70,6 +71,8 @@ def _seed_leagues() -> None:
                 # change; create_all does not ALTER existing rows
                 if existing.name != lg.name:
                     existing.name = lg.name
+                if existing.name_en != lg.name_en:
+                    existing.name_en = lg.name_en
                 if existing.sport != lg.sport:
                     existing.sport = lg.sport
                 if existing.group != lg.group:
