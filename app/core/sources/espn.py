@@ -15,10 +15,12 @@ and no cookie wall — unlike championat, nothing has to be reverse-engineered:
   returns an off-season stub for the *next* year, so its table parses to
   ``None`` until we revisit season selection for it.
 
-Catalog slugs are ESPN's own, so mapping is identity. Scope: only the leagues
-no other provider covers yet (see LEAGUE_TARGETS) — championat already fills
-the big football leagues, NHL and NBA, and game ids are provider-namespaced,
-so overlapping would double rows until the cross-provider merge stage lands.
+Catalog slugs are ESPN's own, so mapping is identity. Scope (stage 10): the
+leagues no other provider covers *plus* the championat-owned set as a
+fallback — assignment (``app/core/sources/assignment.py``) hands each league
+exactly one owner per pass, so ESPN only fetches the championat leagues while
+championat is blocked (403/429) or disabled; game ids are
+provider-namespaced either way, so there is no double-row risk.
 
 Season keys are normalised to the shared "2026/2027" form. Note ESPN numbers
 seasons inconsistently (soccer: start year, hockey: end year), but its
@@ -55,13 +57,16 @@ STANDINGS_URL = BASE + "/apis/v2/sports/{sport}/{slug}/standings"
 #: catalog league id -> (ESPN sport path, league slug). The catalog slugs are
 #: ESPN's own, so sport is the only real translation.
 #:
-#: Scope note: ESPN also serves the leagues championat already fills
-#: (eng.1/esp.1/ita.1/ger.1/fra.1/UCL/UEL/MLS, NHL, NBA) — while game ids are
-#: provider-namespaced and standings are delete-per-(league, season), running
-#: both sources on one league would double calendar rows and make standings
-#: flip-flop. Until the cross-provider merge stage (club aliases + per-league
-#: source priority) ESPN therefore only takes the leagues nobody else covers.
+#: Two groups. The first is owned by ESPN every pass (no other provider
+#: covers them). The second is championat's primary set, which ESPN serves
+#: as fallback: the assignment chain tries championat first and only falls
+#: through to ESPN while it is blocked (403/429) or disabled — so each league
+#: still has exactly one owner per pass.
+#:
+#: usa.1 is the one fallback league whose standings ESPN answers with an
+#: off-season stub in winter (no season, no rows) — same caveat as baseball/mlb.
 LEAGUE_TARGETS: dict[str, tuple[str, str]] = {
+    # uncovered set — ESPN is the sole owner every pass
     "soccer/sco.1": ("soccer", "sco.1"),
     "soccer/eng.2": ("soccer", "eng.2"),
     "soccer/eng.fa": ("soccer", "eng.fa"),
@@ -69,6 +74,17 @@ LEAGUE_TARGETS: dict[str, tuple[str, str]] = {
     "soccer/ned.1": ("soccer", "ned.1"),
     "soccer/tur.1": ("soccer", "tur.1"),
     "baseball/mlb": ("baseball", "mlb"),
+    # fallback set — championat leads; ESPN takes over when it is blocked
+    "soccer/eng.1": ("soccer", "eng.1"),
+    "soccer/esp.1": ("soccer", "esp.1"),
+    "soccer/ita.1": ("soccer", "ita.1"),
+    "soccer/ger.1": ("soccer", "ger.1"),
+    "soccer/fra.1": ("soccer", "fra.1"),
+    "soccer/uefa.champions": ("soccer", "uefa.champions"),
+    "soccer/uefa.europa": ("soccer", "uefa.europa"),
+    "soccer/usa.1": ("soccer", "usa.1"),
+    "hockey/nhl": ("hockey", "nhl"),
+    "basketball/nba": ("basketball", "nba"),
 }
 
 #: one limiter shared by every EspnSource instance (stage-4 politeness)

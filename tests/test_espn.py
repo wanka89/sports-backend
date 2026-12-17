@@ -11,6 +11,7 @@ import pytest
 from app.core import models
 from app.core.sources.base import RateLimiter, SourceBlockedError
 from app.core.sources.espn import (
+    LEAGUE_TARGETS,
     EspnSource,
     _season_key,
     _start_ms,
@@ -25,11 +26,9 @@ FIXTURES = Path(__file__).parent / "fixtures" / "espn"
 
 DAY = "2026-12-16"  # date the NHL scoreboard fixture was captured for
 
-# leagues ESPN takes at this stage: the ones nobody else covers yet
-SERVED = {
-    "soccer/sco.1", "soccer/eng.2", "soccer/eng.fa", "soccer/por.1",
-    "soccer/ned.1", "soccer/tur.1", "baseball/mlb",
-}
+# every league ESPN serves: the uncovered set plus the championat fallback
+# set (stage 10) — kept in sync with the source, not restated here
+SERVED = set(LEAGUE_TARGETS)
 
 
 def _fixture(name: str):
@@ -219,7 +218,7 @@ async def test_fetch_unsupported_leagues_never_touches_network():
         raise AssertionError("must not call the network")
 
     src = _source(httpx.MockTransport(never))
-    result = await src.fetch(["soccer/eng.1", "hockey/nhl", "cricket/intl"], DAY)
+    result = await src.fetch(["soccer/rus.1", "hockey/khl", "cricket/intl"], DAY)
     assert result.games == [] and result.warnings == []
 
 
@@ -228,16 +227,23 @@ async def test_fetch_standings_is_none_for_unsupported():
         raise AssertionError("must not call the network")
 
     src = _source(httpx.MockTransport(never))
-    assert await src.fetch_standings("soccer/eng.1") is None
+    assert await src.fetch_standings("soccer/rus.1") is None
 
 
-def test_supports_only_uncovered_leagues():
+def test_supports_covers_fallback_set_too():
     src = EspnSource()
+    # uncovered set — ESPN owns these every pass
     assert src.supports("soccer/sco.1")
     assert src.supports("baseball/mlb")
-    assert not src.supports("soccer/eng.1")   # championat's
-    assert not src.supports("hockey/nhl")     # championat's
-    assert not src.supports("basketball/nba")  # championat's
+    # championat's set — ESPN serves it as fallback (stage 10)
+    assert src.supports("soccer/eng.1")
+    assert src.supports("soccer/uefa.champions")
+    assert src.supports("soccer/usa.1")
+    assert src.supports("hockey/nhl")
+    assert src.supports("basketball/nba")
+    # still out of scope: Russian leagues nobody-but-championat/matchtv names
+    assert not src.supports("soccer/rus.1")
+    assert not src.supports("hockey/khl")
     assert not src.supports("hockey/matchtv.vhl")
     assert not src.supports("cricket/intl")
 
@@ -265,9 +271,13 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
     n_games = _fixture_event_count()
     soccer_rows = len(parse_standings(_fixture("standings_eng1.json"), "soccer/x").rows)
     hockey_rows = len(parse_standings(_fixture("standings_nhl.json"), "hockey/x").rows)
-    n_soccer = len([lid for lid in SERVED if lid.startswith("soccer/")])
+    # the mock handler serves hockey/baseball paths the NHL table and every
+    # other sport the soccer one — mirror that split in the expectation
+    hockeyish = [lid for lid in SERVED if lid.split("/")[0] in ("hockey", "baseball")]
     assert summary["games_written"] == len(SERVED) * n_games  # fixture day per league
-    assert summary["standings_written"] == n_soccer * soccer_rows + hockey_rows
+    assert summary["standings_written"] == (
+        (len(SERVED) - len(hockeyish)) * soccer_rows + len(hockeyish) * hockey_rows
+    )
     assert summary["warnings"] == []
 
     session = get_session()

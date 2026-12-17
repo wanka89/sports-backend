@@ -22,7 +22,9 @@ from app.core.sources.base import Source
 #: Chains are tried in order; the first available supporter takes the league.
 #: championat leads because it covers games *and* standings for the whole
 #: Russian/European set; sports.ru backs it up; matchtv is the fallback for
-#: the Russian leagues it namespaced; espn closes what is left.
+#: the Russian leagues it namespaced; espn (stage 10) serves the uncovered
+#: leagues every pass *and* closes championat's set as a fallback whenever
+#: championat is blocked or disabled.
 GAMES_DEFAULT: tuple[str, ...] = ("championat", "sportsru", "matchtv", "espn")
 
 #: Leagues where MatchTV's match centre is the richer feed (live hockey /

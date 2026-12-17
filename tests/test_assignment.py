@@ -59,7 +59,8 @@ def test_healthy_all_providers_assignment():
     assert "hockey/khl" in games["championat"]
     assert "hockey/nhl" in games["championat"]
     assert "soccer/rus.1" in games["championat"]
-    assert "basketball/nba" in games["championat"]  # only championat covers it
+    assert "basketball/nba" in games["championat"]  # ESPN backs it up when blocked
+    assert "soccer/usa.1" in games["championat"]
 
     # matchtv owns the games of the leagues it namespaces
     assert "hockey/matchtv.vhl" in games["matchtv"]
@@ -83,18 +84,26 @@ def test_healthy_all_providers_assignment():
     assert len(_all_leagues(standings)) == len(set(_all_leagues(standings)))
 
 
-def test_blocked_championat_falls_through_to_sportsru():
+def test_blocked_championat_falls_through_to_backups():
     sources = _real_sources()
     games = assignment.assign_games(sources, CATALOG.ids(), frozenset({"championat"}))
+    # hockey + the football leagues sports.ru also knows go to sports.ru
     assert "hockey/khl" in games.get("sportsru", [])
     assert "hockey/nhl" in games.get("sportsru", [])
+    assert "soccer/eng.1" in games.get("sportsru", [])
     assert "hockey/khl" not in games.get("championat", [])
-    # leagues only championat covers (NBA/MLS) go unassigned this pass
-    assert "basketball/nba" not in _all_leagues(games)
-    assert "soccer/usa.1" not in _all_leagues(games)
-    # standings follow the same chain: sportsru backs championat up
+    # the rest of championat's set (MLS, NBA, VHL family it does not back up)
+    # lands on ESPN — the stage-10 fallback, no league left behind
+    assert "soccer/usa.1" in games.get("espn", [])
+    assert "basketball/nba" in games.get("espn", [])
+    # and again: one owner per league
+    assert len(_all_leagues(games)) == len(set(_all_leagues(games)))
+    # standings follow the same chain: sportsru backs up hockey, ESPN the rest
     standings = assignment.assign_standings(sources, CATALOG.ids(), frozenset({"championat"}))
     assert "hockey/khl" in standings.get("sportsru", [])
+    assert "soccer/usa.1" in standings.get("espn", [])
+    assert "basketball/nba" in standings.get("espn", [])
+    assert len(_all_leagues(standings)) == len(set(_all_leagues(standings)))
 
 
 def test_disabled_matchtv_falls_back_to_championat():
