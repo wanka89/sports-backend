@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Sports Backend favicon: dark graphite tile, amber globe glyph
+       (same mark as the sidebar brand, scaled up for tab visibility) -->
+  <rect width="32" height="32" rx="7" fill="#111114"/>
+  <g stroke="#f59e0b" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"
+     transform="translate(4 4)">
+    <circle cx="12" cy="12" r="10"/>
+    <path d="M2 12h20"/>
+    <path d="M12 2v20"/>
+    <path d="M4 6q8 4 16 0"/>
+    <path d="M4 18q8 -4 16 0"/>
+  </g>
+</svg>
