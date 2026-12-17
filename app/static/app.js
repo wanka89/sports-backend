@@ -33,6 +33,20 @@ function fmtAgo(ms) {
   return `${Math.round(h / 24)} дн назад`;
 }
 
+// Russian pluralisation: plural(n, "день", "дня", "дней").
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+
+// 60 -> "60 с", 1800 -> "30 мин", 21600 -> "6 ч".
+const fmtDur = (sec) =>
+  sec >= 3600 && sec % 3600 === 0 ? `${sec / 3600} ч`
+  : sec >= 60 && sec % 60 === 0 ? `${sec / 60} мин`
+  : `${sec} с`;
+
 // Day keys are UTC days — the same boundaries the backend filters on.
 function todayISO(offset = 0) {
   const d = new Date();
@@ -100,7 +114,7 @@ const state = {
 const VIEW_META = {
   overview: ["Обзор", "Здоровье сервера, источники и сегодняшние игры"],
   collect:  ["Сбор данных", "Запуск коллекции вручную и состояние провайдеров"],
-  games:    ["Календарь игр", "Выберите день в календаре — игры покажутся сгруппированными по лигам"],
+  games:    ["Календарь игр", "Выберите день в календаре — игры сгруппированы по видам спорта, live и ближайшие сверху"],
   tables:   ["Таблицы", "Турнирные таблицы сезонов"],
   settings: ["Настройки", "Что именно собирает бэкенд — и темп опроса источников"],
   api:      ["API", "Как фронтенду подключаться к данным: эндпоинты, примеры, сценарии"],
@@ -108,21 +122,30 @@ const VIEW_META = {
 
 const SPORT_LABELS = {
   soccer: "Футбол", hockey: "Хоккей", basketball: "Баскетбол",
-  tennis: "Теннис", mma: "ММА", volleyball: "Волейбол", other: "Разное",
+  tennis: "Теннис", mma: "ММА", volleyball: "Волейбол",
+  football: "Амер. футбол", racing: "Автоспорт", cricket: "Крикет",
+  other: "Разное",
 };
 const sportLabel = (s) => SPORT_LABELS[s] ?? s;
+
+// Catalog groups (optgroup labels in league pickers) in Russian.
+const GROUP_LABELS = {
+  Football: "Футбол", Hockey: "Хоккей", Basketball: "Баскетбол", Cricket: "Крикет",
+  "US sports": "Спорты США", Motorsport: "Автоспорт", Fighting: "Единоборства", Tennis: "Теннис",
+};
+const groupLabel = (g) => GROUP_LABELS[g] ?? g;
 
 // ---------------------------------------------------------------- league picker
 
 function leagueOptions(selected) {
   const groups = {};
   for (const lg of state.leagues) {
-    (groups[lg.group] ??= []).push(lg);
+    (groups[lg.group || "Other"] ??= []).push(lg);
   }
-  const order = ["Football", "Hockey", "Basketball", "MMA", "Tennis", "Other"];
+  const order = ["Football", "Hockey", "Basketball", "Cricket", "US sports", "Motorsport", "Fighting", "Tennis"];
   const names = Object.keys(groups).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
   return names.map((g) =>
-    `<optgroup label="${esc(g)}">` +
+    `<optgroup label="${esc(groupLabel(g))}">` +
     groups[g].map((lg) =>
       `<option value="${esc(lg.id)}"${lg.id === selected ? " selected" : ""}>${esc(lg.name)}</option>`
     ).join("") + "</optgroup>"
@@ -135,27 +158,34 @@ async function ensureLeagues() {
 
 // ---------------------------------------------------------------- game card
 
-// opts.hideLeague: the calendar groups cards under league headers, so the
-// per-card league label would be noise there.
-function gameCard(g, opts = {}) {
+// live → pre (by start time, so games about to start sit on top) → post.
+const STATE_RANK = { live: 0, pre: 1, post: 2 };
+const sortGames = (list) =>
+  [...list].sort((a, b) => (STATE_RANK[a.state] - STATE_RANK[b.state]) || (a.start_ms - b.start_ms));
+
+// Game card. The league label always travels with the card — lists are grouped
+// by sport, not by league.
+function gameCard(g) {
   const logo = (s) => s.logo_url ? `<img class="side-logo" src="${esc(s.logo_url)}" alt="" loading="lazy">` : "";
   const side = (s, isWinner) => s
     ? `<div class="side${isWinner ? " is-winner" : ""}">${logo(s)}<span class="side-name">${esc(s.name ?? "—")}</span></div>`
     : "";
-  const badge =
-    g.state === "live" ? `<span class="pill pill-live">LIVE${g.status_text ? ` · ${esc(g.status_text)}` : ""}</span>`
-    : g.state === "pre" ? '<span class="pill pill-mute">запланирована</span>'
-    : "";
+  // compact live badge — a wide pill would squeeze the club names, so the
+  // period/minute travels below the score as a small wrappable line
+  const badge = g.state === "live" ? '<span class="pill pill-live">LIVE</span>' : "";
+  const status = g.state === "live" && g.status_text ? `<div class="game-status">${esc(g.status_text)}</div>` : "";
   const score = (g.home?.score != null && g.away?.score != null)
     ? `<div class="score">${esc(g.home.score)} : ${esc(g.away.score)}</div>` : "";
   const showDay = fmtDay(g.start_ms) !== fmtDay(Date.now());
-  const meta = opts.hideLeague
-    ? `<span class="game-source">${esc(g.source)}</span>`
-    : `<span class="game-league">${esc(g.league_name)} · ${esc(g.source)}</span>`;
+  // starting within the hour: highlight the time so "about to start" games stand out
+  const soon = g.state === "pre" && g.start_ms - Date.now() < 3_600_000;
+  // league travels with the card as a footer strip — the name column stays wide
+  const league = `${esc(g.league_name)} · ${esc(g.source)}`;
   return `<div class="game-card">
-    <div class="game-time"><span>${fmtTime(g.start_ms)}</span>${showDay ? `<span class="day">${esc(fmtDay(g.start_ms))}</span>` : ""}</div>
+    <div class="game-time"><span${soon ? ' class="is-soon"' : ""}>${fmtTime(g.start_ms)}</span>${showDay ? `<span class="day">${esc(fmtDay(g.start_ms))}</span>` : ""}</div>
     <div class="game-sides">${side(g.home, g.winner === "home")}${side(g.away, g.winner === "away")}</div>
-    <div class="game-meta">${badge}<div class="game-score">${score}</div>${meta}</div>
+    <div class="game-meta">${badge}<div class="game-score">${score}</div>${status}</div>
+    <div class="game-league">${league}</div>
   </div>`;
 }
 
@@ -218,17 +248,18 @@ function providerRows(providers) {
 // ---------------------------------------------------------------- views: overview
 
 async function renderOverview() {
+  await ensureLeagues();
   const st = await api("/admin/status");
   state.status = st;
 
   const todayGames = await api(`/games/day?date=${todayISO()}`).catch(() => []);
 
   const preview = todayGames.length
-    ? todayGames.slice(0, 8).map((g) => gameCard(g)).join("")
+    ? sportSections(sortGames(todayGames).slice(0, 8))
     : empty("На сегодня игр пока нет", "Запустите сбор во вкладке «Сбор данных» — или подождите планировщика.", "trophy");
 
   $("#view").innerHTML = `
-    <div class="grid" style="margin-bottom:16px">
+    <div class="grid grid-gap">
       <div class="card span-3"><div class="stat"><span class="stat-value">${st.games}</span><span class="stat-label">матчей в базе</span></div></div>
       <div class="card span-3"><div class="stat"><span class="stat-value">${st.clubs}</span><span class="stat-label">клубов</span></div></div>
       <div class="card span-3"><div class="stat"><span class="stat-value">${st.standings_rows}</span><span class="stat-label">строк таблиц</span></div></div>
@@ -238,15 +269,22 @@ async function renderOverview() {
       <div class="card span-7">
         <h3>Источники</h3>
         ${providerRows(st.providers)}
+        <div class="provider-row">
+          <span class="provider-name">Итого</span>
+          <span class="provider-meta">${st.providers.filter((p) => p.enabled).length} из ${st.providers.length} включено</span>
+        </div>
       </div>
       <div class="card span-5">
         <h3>Планировщик</h3>
-        <div class="provider-row"><span class="provider-name">${st.settings.scheduler_enabled ? "включён" : "выключен"}</span>
-        <span class="provider-meta">live ${st.settings.live_poll_seconds} c · расписание ${st.settings.scheduled_poll_seconds} c · история ${st.settings.history_poll_seconds} c</span></div>
-        <div class="provider-row"><span class="provider-name">Вежливость</span>
-        <span class="provider-meta">интервал ${st.settings.provider_call_interval_seconds} с · блок ${st.settings.provider_block_seconds / 60} мин</span></div>
-        <div class="provider-row"><span class="provider-name">Лимит ответа</span>
-        <span class="provider-meta">${Math.round(st.settings.max_response_bytes / 1_000_000 * 10) / 10} МБ</span></div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-key">Состояние</span><span class="kv-val">${st.settings.scheduler_enabled ? "включён" : "выключен"}</span></div>
+          <div class="kv-row"><span class="kv-key">Live-счёт</span><span class="kv-val">${fmtDur(st.settings.live_poll_seconds)}</span></div>
+          <div class="kv-row"><span class="kv-key">Календарь</span><span class="kv-val">${fmtDur(st.settings.scheduled_poll_seconds)}</span></div>
+          <div class="kv-row"><span class="kv-key">Итоги</span><span class="kv-val">${fmtDur(st.settings.history_poll_seconds)}</span></div>
+          <div class="kv-row"><span class="kv-key">Пауза между запросами</span><span class="kv-val">${st.settings.provider_call_interval_seconds} с</span></div>
+          <div class="kv-row"><span class="kv-key">Блок 403/429</span><span class="kv-val">${st.settings.provider_block_seconds / 60} мин</span></div>
+          <div class="kv-row"><span class="kv-key">Лимит ответа</span><span class="kv-val">${Math.round(st.settings.max_response_bytes / 1_000_000 * 10) / 10} МБ</span></div>
+        </div>
       </div>
       <div class="card span-12">
         <h3>Сегодня в игре</h3>
@@ -260,14 +298,14 @@ async function renderOverview() {
 async function renderCollect() {
   const st = await api("/admin/status");
   $("#view").innerHTML = `
-    <div class="toolbar card" style="padding:20px 24px">
+    <div class="toolbar card card-tight">
       <div class="field"><label>День</label><input class="input" id="collect-day" type="date" value="${todayISO()}"></div>
       <label class="checkbox"><input type="checkbox" id="collect-standings" checked> обновить таблицы</label>
       <button class="btn btn-primary" id="collect-btn">Запустить сбор</button>
       <span class="pill pill-mute" id="collect-hint">займёт ~${Math.round(st.providers.length * (st.settings.provider_call_interval_seconds * 3 + 10))} с</span>
     </div>
     <div id="collect-result"></div>
-    <div class="card" style="margin-top:16px">
+    <div class="card card-gap">
       <h3>Состояние источников</h3>
       ${providerRows(st.providers)}
     </div>`;
@@ -284,7 +322,7 @@ async function renderCollect() {
       if (!r.ok) throw new Error(`collect -> ${r.status}`);
       const s = await r.json();
       $("#collect-result").innerHTML = `
-        <div class="card" style="margin-top:16px">
+        <div class="card card-gap">
           <h3>Результат — ${esc(s.day)}</h3>
           <div class="provider-row">
             <span class="provider-name">${s.games_written} игр записано</span>
@@ -357,7 +395,7 @@ function closeCal() {
 }
 
 function sportOf(leagueId) {
-  const lg = state.leagues.find((l) => l.id === leagueId);
+  const lg = state.leagues?.find((l) => l.id === leagueId);
   return lg?.sport ?? "other";
 }
 
@@ -386,7 +424,7 @@ function renderGamesList() {
   $("#sport-bar").innerHTML = chips;
 
   $("#games-result").innerHTML = games.length
-    ? calendarGroups(games)
+    ? sportSections(games)
     : empty(
       "Нет игр за этот день",
       "В базе пусто на эту дату. Попробуйте соседний день в календаре или запустите сбор во вкладке «Сбор данных».",
@@ -394,22 +432,23 @@ function renderGamesList() {
     );
 }
 
-// Group games by league, keeping catalog order; each group gets a header.
-function calendarGroups(games) {
-  const order = state.leagues.map((l) => l.id);
-  const groups = {};
-  for (const g of games) (groups[g.league_id] ??= []).push(g);
-  const ids = Object.keys(groups).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+// Group games by sport (catalog sport order); each section gets a header and
+// a two-column grid of cards.
+const SPORT_ORDER = ["hockey", "basketball", "soccer", "mma", "tennis", "racing", "cricket", "football", "volleyball", "other"];
 
-  return ids.map((lid) => {
-    const list = groups[lid].sort((a, b) => a.start_ms - b.start_ms);
-    const lg = state.leagues.find((l) => l.id === lid);
+function sportSections(games) {
+  const groups = {};
+  for (const g of games) (groups[sportOf(g.league_id)] ??= []).push(g);
+  const sports = Object.keys(groups).sort(
+    (a, b) => (SPORT_ORDER.indexOf(a) + 1 || 99) - (SPORT_ORDER.indexOf(b) + 1 || 99)
+  );
+  return sports.map((sp) => {
+    const list = sortGames(groups[sp]);
     const head = `<div class="league-head">
-      <span class="league-head-name">${esc(lg?.name ?? lid)}</span>
-      <span class="league-head-sport">${esc(sportLabel(lg?.sport ?? "other"))}</span>
+      <span class="league-head-name">${esc(sportLabel(sp))}</span>
       <span class="league-head-count">${list.length}</span>
     </div>`;
-    return `<div class="league-group">${head}<div class="game-list">${list.map((g) => gameCard(g, { hideLeague: true })).join("")}</div></div>`;
+    return `<div class="sport-group">${head}<div class="game-grid">${list.map(gameCard).join("")}</div></div>`;
   }).join("");
 }
 
@@ -505,7 +544,7 @@ async function renderTables(pick = {}) {
   const league = pick.league ?? state.tablesLeague ?? "hockey/khl";
 
   $("#view").innerHTML = `
-    <div class="toolbar card" style="padding:20px 24px">
+    <div class="toolbar card card-tight">
       <div class="field"><label>Лига</label><select class="select" id="tables-league">${leagueOptions(league)}</select></div>
       <span class="pill pill-mute" id="tables-season">сезон…</span>
     </div>
@@ -591,7 +630,7 @@ function toggleRow(key, title, desc, on, changed) {
       <input type="checkbox" data-key="${key}" ${on ? "checked" : ""}>
       <span class="setting-title">${esc(title)}</span>
     </label>
-    ${pill}${changed ? '<span class="tag">изменено</span>' : ""}
+    <span class="setting-status">${pill}${changed ? '<span class="tag">изменено</span>' : ""}</span>
     <span class="setting-desc">${esc(desc)}</span>
   </div>`;
 }
@@ -616,11 +655,11 @@ async function renderSettings() {
         <span class="setting-desc">Итоговые матчи младше этого окна (по умолчанию 14 дней) не удаляются; старше — вычищаются планировщиком. ${retention_days !== 14 ? '<span class="tag">изменено</span>' : ""}</span>
       </div>
     </div>
-    <div class="card" style="margin-top:16px">
+    <div class="card card-gap">
       <h3>Источники <span class="setting-note">выключение источника останавливает его сбор; его лиги уходят следующему в цепочке</span></h3>
       <div id="provider-rows">${providerRows}</div>
     </div>
-    <div class="card" style="margin-top:16px">
+    <div class="card card-gap">
       <h3>Темп и вежливость <span class="setting-note">задаётся в .env, изменение — только с рестартом</span></h3>
       <div class="provider-row"><span class="provider-name">Планировщик</span>
         <span class="provider-meta">${env.scheduler_enabled ? "включён" : "выключен"}</span></div>
@@ -813,7 +852,7 @@ const games = await fetch("http://<host>:8000/games/day?date=" + todayISO()).the
 // турнирная таблица КХЛ (последний сезон)
 const table = await fetch("http://<host>:8000/leagues/standings?league_id=hockey%2Fkhl").then(r => r.json());`)}</pre>
     </div>
-    <div class="card" style="margin-top:16px">
+    <div class="card card-gap">
       <h3>Рекомендуемый опрос</h3>
       <div class="provider-row"><span class="provider-name">Игры дня (live-счёт)</span><span class="provider-meta">GET /games/day — раз в 1–5 минут</span></div>
       <div class="provider-row"><span class="provider-name">Календарь на завтра</span><span class="provider-meta">GET /games/day?date=завтра — раз в час</span></div>
@@ -866,9 +905,12 @@ async function boot() {
     const st = await api("/admin/status");
     const ok = st.status === "ok" && st.db_ok;
     $("#foot-dot").className = "foot-dot " + (ok ? "is-ok" : "is-bad");
+    const n = st.settings.enabled_providers.length;
+    // compact count — the full list lives in the tooltip
     $("#foot-status").textContent = ok
-      ? `источники: ${st.settings.enabled_providers.join(", ")}`
+      ? `${n} ${plural(n, "источник", "источника", "источников")}`
       : "проблемы с базой данных";
+    $("#foot-status").title = st.settings.enabled_providers.join(", ");
   } catch {
     $("#foot-dot").className = "foot-dot is-bad";
     $("#foot-status").textContent = "сервер недоступен";

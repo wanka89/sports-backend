@@ -274,6 +274,7 @@ html, body {
   font: 500 11px var(--mono);
   letter-spacing: 0.02em;
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .pill-ok { background: var(--ok-soft); border-color: rgba(16, 185, 129, 0.3); color: #34d399; }
@@ -310,15 +311,46 @@ html, body {
 .provider-meta { font-size: 12px; color: var(--text-3); text-align: right; }
 .provider-meta .err { color: #f87171; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* definition-list rows: label left, short value right (scheduler card etc.) */
+.kv-list { display: flex; flex-direction: column; }
+.kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 13px;
+}
+.kv-row:last-child { border-bottom: none; }
+.kv-key { color: var(--text-2); }
+.kv-val { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ------------------------------------------------------ spacing utilities */
+
+.grid-gap { margin-bottom: 16px; }
+.card-gap { margin-top: 16px; }
+.card-tight { padding: 16px 24px; }
+
 /* ------------------------------------------------------------- game cards */
 
 .game-list { display: flex; flex-direction: column; gap: 12px; }
 
+/* card grid: three per row on wide desktop, fewer on narrow screens */
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.sport-group { margin-bottom: 20px; }
+.sport-group:last-child { margin-bottom: 0; }
+
 .game-card {
   display: grid;
-  grid-template-columns: 96px 1fr auto;
+  grid-template-columns: 68px 1fr auto;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -334,13 +366,15 @@ html, body {
   gap: 2px;
 }
 .game-time .day { font-size: 11px; color: var(--text-3); }
+/* game starts within the hour — amber time so it stands out */
+.game-time .is-soon { color: var(--accent); font-weight: 600; }
 
 .game-sides { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
 .side {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -352,12 +386,15 @@ html, body {
   background: var(--surface-2);
 }
 
+/* names wrap to at most two lines instead of being clipped to one */
 .side-name {
   font-weight: 500;
   font-size: 14px;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .side.is-winner .side-name { font-weight: 700; }
@@ -378,7 +415,17 @@ html, body {
 
 .game-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 
-.game-league { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* period/minute of a live game, under the score */
+.game-status { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* league label: footer strip across the whole card */
+.game-league {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--text-3);
+  border-top: 1px solid var(--border-soft);
+  padding-top: 8px;
+}
 
 /* --------------------------------------------------------------- standings */
 
@@ -490,6 +537,11 @@ table.standings {
 
 /* ------------------------------------------------------------ responsive */
 
+@media (max-width: 1100px) {
+  /* three-column game grid only for wide screens */
+  .game-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
 @media (max-width: 900px) {
   .shell { flex-direction: column; }
 
@@ -516,6 +568,7 @@ table.standings {
   .span-3, .span-4, .span-6, .span-7, .span-8 { grid-column: span 1; }
 
   .game-card { grid-template-columns: 1fr; gap: 12px; }
+  .game-grid { grid-template-columns: 1fr; }
   .game-time { flex-direction: row; gap: 8px; }
   .game-score, .game-meta { align-items: flex-start; flex-direction: row; gap: 8px; }
 }
@@ -660,10 +713,6 @@ table.standings {
 .sport-chip:hover { background: var(--surface-2); color: var(--text); }
 .sport-chip.is-active { background: var(--accent-soft); border-color: rgba(245, 158, 11, 0.4); color: var(--accent); }
 
-/* ------------------------------------------------------------ league groups */
-
-.league-group { margin-bottom: 20px; }
-
 .league-head {
   display: flex;
   align-items: baseline;
@@ -673,24 +722,23 @@ table.standings {
   margin-bottom: 10px;
 }
 .league-head-name { font-weight: 600; font-size: 14px; }
-.league-head-sport { font-size: 11px; color: var(--text-3); letter-spacing: 0.03em; text-transform: uppercase; }
 .league-head-count { font: 500 11px var(--mono); color: var(--text-3); margin-left: auto; }
-
-.game-source { font: 500 10px var(--mono); color: var(--text-3); }
 
 /* ---------------------------------------------------------------- settings */
 
+/* one grid for every row: label | status pill | description — columns align */
 .setting-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 224px 160px 1fr;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 16px;
   padding: 12px 0;
   border-bottom: 1px solid var(--border-soft);
 }
 .setting-row:last-child { border-bottom: none; }
 
-.setting-toggle { min-width: 220px; }
+.setting-toggle { min-width: 0; }
+.setting-status { display: inline-flex; align-items: center; gap: 6px; }
 
 /* the raw checkbox becomes a proper theme-styled switch */
 .setting-toggle input {
@@ -743,7 +791,7 @@ table.standings {
 }
 
 .setting-title { font-weight: 600; font-size: 13px; color: var(--text); }
-.setting-desc { flex: 1; min-width: 240px; font-size: 12px; color: var(--text-3); }
+.setting-desc { font-size: 12px; color: var(--text-3); }
 .card h3 .setting-note {
   font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none;
   color: var(--text-3); margin-left: 8px;
@@ -815,6 +863,6 @@ code.inline {
   .date-btn { font-size: 13px; padding: 10px 12px; }
   .cal-pop { width: min(300px, 100%); }
   .day-head-date { font-size: 15px; }
-  .setting-toggle { min-width: 0; }
+  .setting-row { grid-template-columns: 1fr; gap: 8px; }
   .api-card { padding: 16px; }
 }
