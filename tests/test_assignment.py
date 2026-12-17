@@ -72,6 +72,9 @@ def test_healthy_all_providers_assignment():
     # espn owns the leagues nobody else covers
     assert "soccer/sco.1" in games["espn"]
     assert "baseball/mlb" in games["espn"]
+    # stage 16v: the event-style set ESPN serves alone (NFL, tennis, UFC, F1)
+    for lid in ("football/nfl", "tennis/atp", "tennis/wta", "mma/ufc", "racing/f1"):
+        assert lid in games["espn"]
 
     # standings: MatchTV has no tables — championat owns the Russian leagues'
     assert "hockey/matchtv.vhl" in standings["championat"]
@@ -113,9 +116,13 @@ def test_disabled_matchtv_falls_back_to_championat():
     assert "hockey/matchtv.vhl" in games.get("championat", [])
     assert "hockey/matchtv.mhl" in games.get("championat", [])
     assert "basketball/matchtv.vtb" in games.get("championat", [])
-    # ЖХЛ and Ekstraklasa are MatchTV-only -> no games owner at all
+    # Ekstraklasa: championat now backs it up (stage 16v added its tables)
+    assert "soccer/matchtv.pol.1" in games.get("championat", [])
+    # ЖХЛ is MatchTV-only -> no games owner at all
     assert "hockey/matchtv.whl" not in _all_leagues(games)
-    assert "soccer/matchtv.pol.1" not in _all_leagues(games)
+    # standings: Ekstraklasa tables come from championat too
+    standings = assignment.assign_standings(sources, CATALOG.ids())
+    assert "soccer/matchtv.pol.1" in standings.get("championat", [])
 
 
 def test_no_sources_nothing_assigned():

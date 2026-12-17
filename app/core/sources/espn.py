@@ -75,6 +75,16 @@ LEAGUE_TARGETS: dict[str, tuple[str, str]] = {
     "soccer/ned.1": ("soccer", "ned.1"),
     "soccer/tur.1": ("soccer", "tur.1"),
     "baseball/mlb": ("baseball", "mlb"),
+    # event-style set (stage 16v audit): NFL is a normal team league; the
+    # tennis scoreboards carry tournament-level events (matches appear as
+    # per-match events during a tournament); UFC competitors are fighters
+    # (``athlete``, no ``team``/``id``); F1 events are race sessions without
+    # home/away sides — stored title-only so the calendar shows the schedule.
+    "football/nfl": ("football", "nfl"),
+    "tennis/atp": ("tennis", "atp"),
+    "tennis/wta": ("tennis", "wta"),
+    "mma/ufc": ("mma", "ufc"),
+    "racing/f1": ("racing", "f1"),
     # fallback set — championat leads; ESPN takes over when it is blocked
     "soccer/eng.1": ("soccer", "eng.1"),
     "soccer/esp.1": ("soccer", "esp.1"),
@@ -167,15 +177,22 @@ def _status_text(status: dict | None) -> str | None:
 
 
 def _side_record(comp: dict | None, with_score: bool) -> SideRecord | None:
-    """One competitor -> SideRecord (club identity + artwork, score optional)."""
+    """One competitor -> SideRecord (club identity + artwork, score optional).
+
+    Team sports carry ``team``; MMA fight cards carry ``athlete`` instead
+    (fighters are clubs too — no artwork, no stable id, so ``logo_url``/
+    ``provider_id`` stay empty and the collector keys them by name).
+    """
     if not comp:
         return None
     team = comp.get("team") or {}
+    ident = team or comp.get("athlete") or {}
     score = comp.get("score")
-    raw_name = team.get("displayName") or team.get("name") or ""
+    raw_name = (ident.get("displayName") or ident.get("name")
+                or ident.get("fullName") or "")
     return SideRecord(
         provider=PROVIDER,
-        provider_id=str(team["id"]) if team.get("id") else None,
+        provider_id=str(ident["id"]) if ident.get("id") else None,
         name=raw_name,  # English canonical; the Russian goes to name_ru
         name_ru=CLUB_RU.get(raw_name) or None,
         logo_url=team.get("logo") or None,
@@ -185,22 +202,44 @@ def _side_record(comp: dict | None, with_score: bool) -> SideRecord | None:
 
 
 def _to_game(event: dict, league_id: str) -> GameRecord | None:
-    """Map one scoreboard event to a GameRecord; ``None`` if unusable."""
+    """Map one scoreboard event to a GameRecord; ``None`` if unusable.
+
+    Racing sessions (F1) have no home/away sides — the race is stored
+    title-only so the calendar shows the schedule. Everything else needs two
+    competitors: team sports carry ``team``, MMA fight cards ``athlete``.
+    """
     sport = league_id.split("/", 1)[0]
     comp = (event.get("competitions") or [{}])[0]
     competitors = comp.get("competitors") or []
-    if len(competitors) < 2:
-        return None
     status = event.get("status") or {}
     state = _state((status.get("type") or {}).get("state"))
     start_ms, time_valid = _start_ms(event.get("date") or comp.get("date"))
     if start_ms is None:
         return None
 
-    # Place sides by their homeAway flag; fall back to list order.
+    if sport == "racing":
+        # Race calendar row: no sides, title from the event/competition name.
+        title = event.get("name") or comp.get("summary") or ""
+        return GameRecord(
+            id=f"{PROVIDER}:{sport}:{event.get('id')}",
+            league_id=league_id,
+            source=PROVIDER,
+            start_ms=start_ms,
+            state=state,
+            status_text=_status_text(status) if state == "live" else None,
+            title=title,
+            time_valid=time_valid,
+        )
+
+    if len(competitors) < 2:
+        return None
+
+    # Place sides by their homeAway flag; fight cards without flags (MMA)
+    # fall back to list order — the first competitor becomes home.
+    flagged = any(c.get("homeAway") in ("home", "away") for c in competitors)
     sides: dict[str, SideRecord | None] = {}
-    for side_comp in competitors:
-        slot = "home" if side_comp.get("homeAway") == "home" else "away"
+    for idx, side_comp in enumerate(competitors):
+        slot = "home" if (side_comp.get("homeAway") == "home" or (not flagged and idx == 0)) else "away"
         side = _side_record(side_comp, with_score=(state != "pre"))
         if sides.get(slot) is None:
             sides[slot] = side

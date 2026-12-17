@@ -65,6 +65,10 @@ LEAGUE_TARGETS: dict[str, tuple[str, str, str]] = {
     "soccer/uefa.champions": ("football", "ucl", "Лига чемпионов"),
     "soccer/uefa.europa": ("football", "europeleague", "Лига Европы"),
     "soccer/usa.1": ("football", "mls", "Major League Soccer"),
+    # Ekstraklasa tables (stage 16v audit): championat spells it «Экстракласса»
+    # (their typo) in the tournament search. Games stay with MatchTV — see
+    # GAMES_OVERRIDES in assignment.py.
+    "soccer/matchtv.pol.1": ("football", "other", "Экстракласса"),
     "hockey/khl": ("hockey", "superleague", "КХЛ"),
     "hockey/nhl": ("hockey", "nhl", "регулярный чемпионат"),
     "hockey/matchtv.vhl": ("hockey", "highleague", "ВХЛ"),

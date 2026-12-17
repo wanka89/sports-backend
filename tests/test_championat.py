@@ -22,9 +22,11 @@ FIXTURES = Path(__file__).parent / "fixtures" / "championat"
 DAY = "2026-12-16"  # date the fixtures were captured for
 
 # leagues the day fixture actually covers (soccer season was off that day)
+# — Ekstraklasa (stage 16v) is in the fixture: championat names it
+# «Польша — Экстракласса» in the day feed too.
 SERVED = {
     "hockey/khl", "hockey/nhl", "hockey/matchtv.vhl", "hockey/matchtv.mhl",
-    "basketball/nba", "basketball/matchtv.vtb",
+    "basketball/nba", "basketball/matchtv.vtb", "soccer/matchtv.pol.1",
 }
 
 

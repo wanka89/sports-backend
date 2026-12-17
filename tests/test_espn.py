@@ -206,6 +206,63 @@ def test_localisation_passes_unknown_names_through():
     assert conference_ru(None) is None
 
 
+def test_parse_scoreboard_mma_fight_card_athletes():
+    """Stage 16v: UFC competitors carry fighters, not teams."""
+    payload = {"events": [{
+        "id": "600062421",
+        "date": "2027-01-16T22:00:00Z",
+        "status": {"type": {"state": "pre"}},
+        "competitions": [{
+            "competitors": [
+                {"order": 1, "winner": True,
+                 "athlete": {"displayName": "Karolina Kowalkiewicz"}},
+                {"order": 2, "winner": False,
+                 "athlete": {"displayName": "Sam Hughes"}},
+            ],
+        }],
+    }]}
+    games = parse_scoreboard(payload, "mma/ufc")
+    assert len(games) == 1
+    g = games[0]
+    assert g.id.startswith("espn:mma:")
+    # no homeAway flags: list order decides — first competitor is home
+    assert g.home.name == "Karolina Kowalkiewicz" and g.away.name == "Sam Hughes"
+    assert g.title == "Karolina Kowalkiewicz — Sam Hughes"
+    assert g.home.winner and not g.away.winner
+    assert g.home.logo_url is None  # fighters have no artwork
+    assert g.home.provider_id is None  # ...and no stable ESPN id
+    assert g.state == "pre"
+
+
+def test_parse_scoreboard_racing_race_has_no_sides():
+    """Stage 16v: F1 events are race sessions — stored title-only."""
+    payload = {"events": [{
+        "id": "600057451",
+        "name": "Etihad Airways Abu Dhabi Grand Prix",
+        "date": "2026-12-04T09:30:00Z",
+        "status": {"type": {"state": "post"}},
+        "competitions": [{"competitors": [{"order": i} for i in range(1, 23)]}],
+    }]}
+    games = parse_scoreboard(payload, "racing/f1")
+    assert len(games) == 1
+    g = games[0]
+    assert g.id == "espn:racing:600057451"
+    assert g.title == "Etihad Airways Abu Dhabi Grand Prix"
+    assert g.home is None and g.away is None
+    assert g.state == "post"
+
+
+def test_parse_scoreboard_event_without_competitors_is_skipped():
+    """Tennis tournaments arrive as bare events until matches exist."""
+    payload = {"events": [{
+        "id": "865-2026",
+        "date": "2026-12-09T05:00:00Z",
+        "status": {"type": {"state": "post"}},
+        "competitions": [{"competitors": []}],
+    }]}
+    assert parse_scoreboard(payload, "tennis/atp") == []
+
+
 # ------------------------------------------------------------------ source plumbing
 
 

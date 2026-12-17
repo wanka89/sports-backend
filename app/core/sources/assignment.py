@@ -33,6 +33,9 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     "hockey/matchtv.vhl": ("matchtv", "championat", "sportsru"),
     "hockey/matchtv.mhl": ("matchtv", "championat", "sportsru"),
     "basketball/matchtv.vtb": ("matchtv", "championat"),
+    # championat gained Ekstraklasa standings (stage 16v), but MatchTV's
+    # match centre stays the richer day feed for the league's games.
+    "soccer/matchtv.pol.1": ("matchtv", "championat"),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own
