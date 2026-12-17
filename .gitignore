@@ -34,3 +34,4 @@ data/
 
 # Local tooling
 .serena/
+scripts/audit_out.txt
