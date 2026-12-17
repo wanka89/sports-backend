@@ -64,10 +64,14 @@ def test_persist_and_serve(tmp_path, monkeypatch):
         assert ru["league_name"] == "Российская Премьер-лига"
 
         clubs = client.get("/clubs").json()
-        # two clubs created from the two sides
+        # two clubs created from the two sides, canonical sport/slug ids
         assert len(clubs) == 2
         names = {c["name"] for c in clubs}
         assert names == {"Зенит", "ЦСКА"}
+        assert {c["id"] for c in clubs} == {"soccer/zenit", "soccer/cska"}
+        # the id contains a slash — the path-converter route must serve it
+        one = client.get("/clubs/soccer/zenit").json()
+        assert one["id"] == "soccer/zenit" and one["name"] == "Зенит"
 
 
 def _standings_table(season: str) -> StandingTable:
@@ -117,7 +121,7 @@ def test_standings_persist_and_serve(tmp_path, monkeypatch):
         assert rows[0]["position"] == 1
         assert rows[0]["goals_for"] == 34
         assert rows[0]["goals_against"] == 15
-        assert rows[0]["club_id"] == "sportsru:zenit"  # same club as the games pass
+        assert rows[0]["club_id"] == "soccer/zenit"  # same club as the games pass
         assert all(r["season"] == "2026/2027" for r in rows)
 
         old = client.get("/leagues/standings",
@@ -170,16 +174,115 @@ def test_cross_provider_club_merge(tmp_path, monkeypatch):
 
     clubs = session.query(models.Club).all()
     assert len(clubs) == 2  # not 4 — each club merged across providers
-    ak_bars = session.get(models.Club, "championat:2502")
+    ak_bars = session.get(models.Club, "hockey/ak-bars")
+    assert ak_bars is not None  # canonical sport/slug key (stage 20a)
     assert len(ak_bars.identities) == 2
     assert {i.provider for i in ak_bars.identities} == {"championat", "sportsru"}
     # the sportsru game points at the club championat created first
     g = session.get(models.Game, "sportsru:hockey:1")
-    assert g.home_club_id == "championat:2502"
-    assert g.away_club_id == "championat:2531"
+    assert g.home_club_id == "hockey/ak-bars"
+    assert g.away_club_id == "hockey/torpedo"
     # re-running the championat pass changes nothing (idempotent merge)
     persist(session, _khl_result("championat", "2502", "2531", "Ак Барс", "Торпедо"))
     assert session.query(models.Club).count() == 2
+    session.close()
+
+
+def _espn_bruins_result(provider_id: str = "1") -> SourceResult:
+    return SourceResult(
+        provider="espn",
+        games=[GameRecord(
+            id=f"espn:hockey:{provider_id}", league_id="hockey/nhl", source="espn",
+            start_ms=_ms(16), state="post",
+            home=SideRecord(provider="espn", provider_id=provider_id, name="Boston Bruins",
+                            name_ru="Бостон Брус", score="2"),
+            away=SideRecord(provider="espn", provider_id="2", name="New York Rangers", score="1"),
+        )],
+    )
+
+
+def test_cross_language_alias_merge(tmp_path, monkeypatch):
+    """ESPN creates the club with name_ru; the RU feed lands on it via alias."""
+    session = _db_setup(tmp_path, monkeypatch)
+
+    persist(session, _espn_bruins_result())
+    club = session.get(models.Club, "hockey/boston-bruins")
+    assert club is not None
+    # the name variants got registered as aliases
+    aliases = {a.alias for a in club.aliases}
+    assert aliases == {"boston bruins", "бостон брус"}
+    langs = {a.alias: a.lang for a in club.aliases}
+    assert langs == {"boston bruins": "en", "бостон брус": "ru"}
+
+    # championat writes the club in Russian with its own provider id
+    persist(session, SourceResult(
+        provider="championat",
+        games=[GameRecord(
+            id="championat:hockey:77", league_id="hockey/khl", source="championat",
+            start_ms=_ms(16), state="post",
+            home=SideRecord(provider="championat", provider_id="111", name="Бостон Брус", score="3"),
+            away=SideRecord(provider="championat", provider_id="222", name="Торпедо", score="1"),
+        )],
+    ))
+    # Bruins merged via alias; Rangers (espn) and Торпедо (new) persist
+    assert session.query(models.Club).count() == 3
+    bruins = session.get(models.Club, "hockey/boston-bruins")
+    assert len(bruins.identities) == 2
+    assert {i.provider for i in bruins.identities} == {"espn", "championat"}
+    g = session.get(models.Game, "championat:hockey:77")
+    assert g.home_club_id == "hockey/boston-bruins"  # RU name hit the ru alias
+    aliases_before = session.query(models.ClubAlias).count()
+
+    # a third feed, same names, yet another ids: alias hits again, no churn
+    persist(session, SourceResult(
+        provider="sportsru",
+        games=[GameRecord(
+            id="sportsru:hockey:9", league_id="hockey/khl", source="sportsru",
+            start_ms=_ms(16), state="post",
+            home=SideRecord(provider="sportsru", provider_id="500", name="«Бостон Брус»", score="2"),
+            away=SideRecord(provider="sportsru", provider_id="501", name="Торпедо", score="2"),
+        )],
+    ))
+    assert session.query(models.Club).count() == 3
+    # expire_on_commit=False keeps the in-memory relationship stale — query the
+    # table directly for the third provider's attachment
+    provs = {i.provider for i in session.query(models.ClubIdentity).filter_by(club_id="hockey/boston-bruins").all()}
+    assert provs == {"espn", "championat", "sportsru"}
+    assert session.query(models.ClubAlias).count() == aliases_before  # aliases stable
+    session.close()
+
+
+def test_slug_collision_gets_suffix(tmp_path, monkeypatch):
+    """Two soccer clubs slugging to the same key -> the second gets ``-2``.
+
+    «Арсенал» (championat) and "Arsenal" (ESPN) normalise differently and no
+    alias links them yet — the language dictionaries land in stage 20b; until
+    then the keys must at least not collide.
+    """
+    session = _db_setup(tmp_path, monkeypatch)
+
+    persist(session, SourceResult(
+        provider="espn",
+        games=[GameRecord(
+            id="espn:soccer:1", league_id="soccer/rus.1", source="espn",
+            start_ms=_ms(16), state="post",
+            home=SideRecord(provider="espn", provider_id="a1", name="Arsenal"),
+            away=SideRecord(provider="espn", provider_id="a2", name="Chelsea"),
+        )],
+    ))
+    persist(session, SourceResult(
+        provider="championat",
+        games=[GameRecord(
+            id="championat:soccer:2", league_id="soccer/rus.1", source="championat",
+            start_ms=_ms(16), state="post",
+            home=SideRecord(provider="championat", provider_id="11", name="Арсенал"),
+            away=SideRecord(provider="championat", provider_id="12", name="Челси"),
+        )],
+    ))
+    clubs = {c.id for c in session.query(models.Club).all()}
+    # «Арсенал» transliterates to "arsenal" — the ESPN club's key; the
+    # collision forces the ``-2`` suffix (Челси -> chelsi, no collision there)
+    assert clubs == {"soccer/arsenal", "soccer/arsenal-2", "soccer/chelsea", "soccer/chelsi"}
     session.close()
 
 

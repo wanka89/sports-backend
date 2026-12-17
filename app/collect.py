@@ -1,16 +1,17 @@
 """Collector: turn a SourceResult into persisted rows.
 
-Idempotent: re-running with the same data does not duplicate. Clubs are keyed
-by (provider, provider_id); on top of that, stage 9 merges clubs whose
-normalised names are equal within one sport, so the same club arriving from
-two providers (e.g. championat, then sports.ru after a fallback block)
-collapses to a single record with artwork instead of forking a second one.
-Cross-language aliases (ESPN vs the Russian feeds) are a later concern handled
-by an alias/metadata table.
+Idempotent: re-running with the same data does not duplicate. Clubs carry a
+canonical ``sport/slug`` id (stage 20a) and resolve through a three-level
+chain: exact provider identity, the cross-language ``ClubAlias`` table, then
+the normalised name within the sport. The same club arriving from two
+providers (championat, sports.ru fallback, ESPN) collapses to one record with
+artwork instead of forking a duplicate — and a Russian «ЦСКА» can now land on
+the club ESPN created as "HC CSKA Moscow" through a registered alias.
 """
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from sqlalchemy.orm import Session
 
@@ -19,6 +20,16 @@ from app.core.sources.base import SideRecord, SourceResult, StandingTable
 
 #: characters that only decorate club names — «АО "Спартак"» vs АО Спартак
 _QUOTE_CHARS = "«»\"'`´'’“”"
+
+#: Cyrillic -> Latin, for slugging canonical club keys (ЦСКА -> cska).
+#: Deterministic and total: every Cyrillic letter maps, nothing else changes.
+_TRANSLIT = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e",
+    "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+    "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "ф": "f",
+    "х": "kh", "ц": "c", "ч": "ch", "ш": "sh", "щ": "sh", "ъ": "", "ы": "y",
+    "ь": "", "э": "e", "ю": "yu", "я": "ya",
+}
 
 
 def _now_ms() -> int:
@@ -45,11 +56,38 @@ def _sport_of(league_id: str | None) -> str:
     return league_id.split("/", 1)[0] if league_id and "/" in league_id else ""
 
 
+def _has_cyrillic(text: str) -> bool:
+    return any("а" <= ch.lower() <= "я" or ch.lower() == "ё" for ch in text)
+
+
+def _transliterate(text: str) -> str:
+    """Cyrillic -> Latin per letter; anything else passes through unchanged."""
+    return "".join(_TRANSLIT.get(ch.lower(), ch) for ch in text)
+
+
+def _slugify(name: str) -> str:
+    """ASCII slug for a canonical club key: «HC CSKA Moscow» -> ``hc-cska-moscow``.
+
+    Transliterated first (so «ЦСКА» slugs to ``cska``), then lowercased; runs
+    of non-alphanumerics collapse to a single ``-``. Never empty.
+    """
+    s = _slugify_raw(_transliterate(name).lower())
+    return s or "club"
+
+
+def _slugify_raw(s: str) -> str:
+    return "-".join(p for p in re.split(r"[^a-z0-9]+", s) if p)
+
+
 class _ClubCache:
     """Per-persist-call caches for :func:`_resolve_club`.
 
     ``by_identity``: (provider, provider_id) -> club_id.
     ``by_name``: (sport, normalised name) -> club_id.
+    ``by_alias``: (sport, normalised alias) -> club_id.
+    ``by_key``: canonical club ids minted in this call (uncommitted, so DB
+    queries cannot see them — collision checks consult this set too).
+    ``owned_aliases``: (sport, alias) pairs registered in this call.
 
     The session runs with ``autoflush=False``, so clubs created moments ago
     are invisible to queries; the caches keep repeat lookups (the same club in
@@ -59,6 +97,9 @@ class _ClubCache:
     def __init__(self) -> None:
         self.by_identity: dict[tuple[str, str], str] = {}
         self.by_name: dict[tuple[str, str], str] = {}
+        self.by_alias: dict[tuple[str, str], str] = {}
+        self.by_key: set[str] = set()
+        self.owned_aliases: set[tuple[str, str]] = set()
 
 
 def _find_by_name(session: Session, sport: str, norm: str) -> str | None:
@@ -69,16 +110,81 @@ def _find_by_name(session: Session, sport: str, norm: str) -> str | None:
     return None
 
 
+def _find_by_alias(session: Session, sport: str, norm: str) -> str | None:
+    """A club in ``sport`` registered under the normalised alias ``norm``."""
+    row = (
+        session.query(models.ClubAlias)
+        .filter_by(sport=sport, alias=norm)
+        .one_or_none()
+    )
+    return row.club_id if row else None
+
+
+def _club_key(session: Session, cache: _ClubCache, sport: str, name: str) -> str:
+    """Mint a unique canonical id ``sport/slug``; collisions get ``-2``, ``-3``.
+
+    Committed clubs come from the DB, clubs minted in this call from
+    ``cache.by_key`` (uncommitted rows are invisible to queries).
+    """
+    base = f"{sport}/{_slugify(name)}"
+    candidate = base
+    n = 2
+    while candidate in cache.by_key or session.query(models.Club.id).filter_by(id=candidate).first():
+        candidate = f"{base}-{n}"
+        n += 1
+    cache.by_key.add(candidate)
+    return candidate
+
+
+def _register_aliases(session: Session, cache: _ClubCache, sport: str,
+                      club_id: str, side: SideRecord) -> None:
+    """Teach the alias table every name variant this side knows.
+
+    Variants: the source name, its Russian translation, and the Latin
+    transliteration of a Cyrillic name — the cheap cross-language bridge
+    («ЦСКА» -> ``cska`` meets ESPN's "CSKA ..."). Unique (sport, alias): the
+    first club to claim an alias keeps it; later collisions are skipped.
+    """
+    variants: list[tuple[str, str | None]] = []  # (normalised alias, lang)
+    name_norm = _normalize_name(side.name)
+    variants.append((name_norm, "ru" if _has_cyrillic(side.name) else "en"))
+    if side.name_ru:
+        ru_norm = _normalize_name(side.name_ru)
+        if ru_norm != name_norm:
+            variants.append((ru_norm, "ru"))
+    if _has_cyrillic(side.name):
+        translit_norm = _normalize_name(_transliterate(side.name))
+        if translit_norm and translit_norm != name_norm:
+            variants.append((translit_norm, "en"))
+
+    for alias, lang in variants:
+        key = (sport, alias)
+        if alias and key not in cache.owned_aliases:
+            cache.owned_aliases.add(key)
+            if _find_by_alias(session, sport, alias) is None:
+                session.add(models.ClubAlias(
+                    sport=sport, alias=alias, club_id=club_id,
+                    lang=lang, source=side.provider,
+                ))
+                cache.by_alias[key] = club_id  # unique (sport, alias): uncommitted, cache must answer repeat lookups
+
+
 def _resolve_club(session: Session, side: SideRecord,
                   cache: _ClubCache | None = None,
                   league_id: str | None = None) -> str:
     """Find or create the canonical club for one side; return its id.
 
-    Identity is keyed by (provider, provider_id). Before creating a new club,
-    stage 9 looks for an existing one in the same sport whose normalised name
-    matches: the same club from two providers then attaches its identity to
-    the existing record instead of forking a duplicate. ``league_id`` supplies
-    the sport scope — without it (standalone club records) no merge happens.
+    Lookup chain, first hit wins (stage 20a):
+
+    1. exact provider identity ``(provider, provider_id)``;
+    2. a registered :class:`ClubAlias` in the same sport — the source name or
+       its Russian translation, so cross-language feeds merge;
+    3. an existing club in the sport whose normalised name matches.
+
+    New clubs get a canonical ``sport/slug`` id; their name variants are
+    registered as aliases so the next provider can attach. Without a
+    ``league_id`` (standalone club records) there is no sport scope and the
+    legacy ``provider:provider_id`` key is used instead — no merge happens.
     """
     provider_id = side.provider_id or side.name.strip().lower()
     identity_key = (side.provider, provider_id)
@@ -106,13 +212,29 @@ def _resolve_club(session: Session, side: SideRecord,
 
     club_id: str | None = None
     if merge_key is not None:
+        # alias layer first: source name, then its Russian translation
+        for candidate in (norm, _normalize_name(side.name_ru) if side.name_ru else ""):
+            if not candidate:
+                continue
+            if cache is not None and (sport, candidate) in cache.by_alias:
+                club_id = cache.by_alias[(sport, candidate)]
+                break
+            found = _find_by_alias(session, sport, candidate)
+            if found:
+                club_id = found
+                break
+
+    if club_id is None and merge_key is not None:
         if cache is not None and merge_key in cache.by_name:
             club_id = cache.by_name[merge_key]
         else:
             club_id = _find_by_name(session, sport, norm)
 
     if club_id is None:
-        club_id = f"{side.provider}:{provider_id}"
+        if sport:
+            club_id = _club_key(session, cache, sport, side.name)
+        else:
+            club_id = f"{side.provider}:{provider_id}"  # standalone record, no sport scope
         club = session.get(models.Club, club_id)
         if club is None:
             club = models.Club(
@@ -125,6 +247,8 @@ def _resolve_club(session: Session, side: SideRecord,
                 updated_ms=_now_ms(),
             )
             session.add(club)
+            if sport:
+                _register_aliases(session, cache, sport, club_id, side)
         elif club.name_ru is None and side.name_ru:
             club.name_ru = side.name_ru
 

@@ -31,17 +31,23 @@ available (enabled, unblocked) provider in the chain. A blocked (403/429 →
 1h block) or runtime-disabled provider hands its leagues to the next in
 chain — collection never breaks on a single bad provider.
 
-**Club merging** (`app/collect.py`): a new club identity links to an existing
-club when the same sport already has a club with an equal normalized name
-(lowercase, ё→е, quotes/punctuation → spaces), so the same club from two
-sources is not duplicated.
+**Club merging** (`app/collect.py`): clubs carry a canonical `sport/slug`
+id; a side resolves through a chain — exact provider identity, the
+cross-language **ClubAlias** table (one sport, one club per normalized
+alias, so «ЦСКА» meets ESPN's "CSKA ..."), then the normalized name within
+the sport (lowercase, ё→е, quotes/punctuation → spaces). New clubs
+register their name variants as aliases; the same club from two sources is
+one record, not two.
 
 ## Data model
 
 - **League** — competition keyed by `sport/slug` (e.g. `soccer/rus.1`,
   `hockey/khl`). 29 leagues in the built-in catalog; all names in Russian.
-- **Club** — canonical team (scoped per sport); one **ClubIdentity** row per
-  `(provider, provider_id)`, artwork kept.
+- **Club** — canonical team keyed `sport/slug` (e.g. `soccer/arsenal`);
+  English canonical `name` + Russian `name_ru`; one **ClubIdentity** row per
+  `(provider, provider_id)`; **ClubAlias** rows link every name variant
+  (RU/EN, transliterated) to the club so cross-source and cross-language
+  feeds merge.
 - **Game** — a match with two sides; state `pre` / `live` / `post`; scores
   only for non-`pre`, status text (period/minute) only for `live`. Times are
   UTC epoch milliseconds (`start_ms` / `end_ms`).

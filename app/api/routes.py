@@ -238,8 +238,9 @@ def list_clubs(
     ]
 
 
-@router.get("/clubs/{club_id}", response_model=ClubOut)
+@router.get("/clubs/{club_id:path}", response_model=ClubOut)
 def get_club(club_id: str, lang: str = LANG_PARAM):
+    # ``:path`` — canonical club ids contain a slash (soccer/arsenal)
     ru = _is_ru(lang)
     session = _session()
     club = session.get(models.Club, club_id)

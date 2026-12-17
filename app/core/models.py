@@ -46,14 +46,21 @@ class League(Base):
 
 
 class Club(Base):
-    """A canonical team / fighter / nation. Identity is decoupled from any one source."""
+    """A canonical team / fighter / nation, keyed ``sport/slug`` (stage 20a).
+
+    The id is derived from the club's slugified name and never changes after
+    creation, so renaming a club later does not reissue its key. ``name`` holds
+    the English canonical name when the source supplies one; clubs from the
+    Russian feeds carry their Russian name until the language-data enrichment
+    fills in English. ``name_ru`` is the Russian translation (ESPN via CLUB_RU,
+    later via the language snapshots).
+    """
 
     __tablename__ = "clubs"
 
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    name: Mapped[str] = mapped_column(String)            # source-language name (ESPN: English, RU feeds: Russian)
-    name_en: Mapped[str | None] = mapped_column(String, nullable=True)  # English translation (later: alias table)
-    name_ru: Mapped[str | None] = mapped_column(String, nullable=True)  # Russian translation (ESPN clubs via CLUB_RU)
+    id: Mapped[str] = mapped_column(String, primary_key=True)   # sport/slug, e.g. soccer/arsenal
+    name: Mapped[str] = mapped_column(String)            # canonical English when known (RU feeds: Russian until enriched)
+    name_ru: Mapped[str | None] = mapped_column(String, nullable=True)  # Russian translation
     short_name: Mapped[str | None] = mapped_column(String, nullable=True)
     sport: Mapped[str] = mapped_column(String, default="")  # merge scope: soccer/hockey/basketball/...
     logo_url: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -62,6 +69,32 @@ class Club(Base):
     identities: Mapped[list[ClubIdentity]] = relationship(
         back_populates="club", cascade="all, delete-orphan"
     )
+    aliases: Mapped[list[ClubAlias]] = relationship(
+        back_populates="club", cascade="all, delete-orphan"
+    )
+
+
+class ClubAlias(Base):
+    """One name variant of a club — the cross-language / cross-provider bridge.
+
+    Within one sport a normalised alias points at exactly one club (unique
+    ``(sport, alias)`` — first writer wins), so a Russian-feed «ЦСКА» and an
+    ESPN "HC CSKA Moscow" variant land on the same record instead of forking
+    a duplicate. ``lang`` records which language the variant is in when known;
+    ``source`` is the provider whose feed supplied it.
+    """
+
+    __tablename__ = "club_aliases"
+    __table_args__ = (UniqueConstraint("sport", "alias", name="uq_sport_alias"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sport: Mapped[str] = mapped_column(String)
+    alias: Mapped[str] = mapped_column(String)          # normalised name variant
+    club_id: Mapped[str] = mapped_column(ForeignKey("clubs.id", ondelete="cascade"))
+    lang: Mapped[str | None] = mapped_column(String, nullable=True)  # ru / en when known
+    source: Mapped[str] = mapped_column(String)         # provider that supplied the variant
+
+    club: Mapped[Club] = relationship(back_populates="aliases")
 
 
 class ClubIdentity(Base):
