@@ -14,7 +14,7 @@ Source.fetch() → SourceResult → collect.persist() → SQLite → REST API �
 
 ## Providers
 
-Four swappable parsers behind the same `Source` interface
+Five swappable parsers behind the same `Source` interface
 (`app/core/sources/`):
 
 | Provider | Data | Notes |
@@ -22,7 +22,8 @@ Four swappable parsers behind the same `Source` interface
 | **sports.ru** | fixtures + standings for Russian leagues (RPL, KHL) | JSON endpoints, season keys normalized to `2026/2027` |
 | **championat.com** | fixtures + standings for the same Russian set | cookie `unity_pause_sso=1`, tournament ids resolved at runtime and cached 24h |
 | **matchtv.ru** | fixtures + live scores for 5 leagues (`matchtv.*`: VHL, MHL, WHL, VTB, Ekstraclasa) | no standings — MatchTV's season registry 404s for these leagues |
-| **ESPN** | fixtures + standings for uncovered leagues (sco.1, eng.2, eng.fa, por.1, ned.1, tur.1, mlb) **and** as fallback for the championat set | site.api.espn.com; Russian club/conference/status names localized at ingestion |
+| **premierleague.com** | FA Cup games (whole season grid: rounds, scores, penalty shootouts) | Pulselive site API, no auth; kickoff is London wall time → UTC; season payload cached; no standings (knockout) |
+| **ESPN** | fixtures + standings for uncovered leagues (sco.1, eng.2, por.1, ned.1, tur.1, mlb, nfl, f1, ufc, atp, wta) **and** as fallback for the championat/premierleague sets | site.api.espn.com; Russian club/conference/status names localized at ingestion |
 
 **Provider assignment** (`app/core/sources/assignment.py`): each league has
 exactly one owner for games and one for standings, chosen as the first

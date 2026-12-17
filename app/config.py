@@ -26,7 +26,7 @@ class Settings(BaseSettings):
 
     # Which providers are enabled. All live parsers are wired; a provider
     # dropped from this list simply stops being collected.
-    enabled_providers: str = "sportsru,championat,matchtv,espn"
+    enabled_providers: str = "sportsru,championat,matchtv,espn,premierleague"
 
     # Provider politeness (stage-4 rules)
     provider_call_interval_seconds: float = 5.0   # min gap between endpoint calls

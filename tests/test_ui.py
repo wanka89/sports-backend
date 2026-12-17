@@ -136,7 +136,8 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
                                  "collect_clubs": True, "frontend_only": False}
         assert data["defaults"]["collect_games"] is True
         assert data["providers"] == {"sportsru": True, "championat": True,
-                                     "matchtv": True, "espn": True}
+                                     "matchtv": True, "espn": True,
+                                     "premierleague": True}
         assert data["retention_days"] == 14
         assert data["env"]["live_poll_seconds"] == 60
 

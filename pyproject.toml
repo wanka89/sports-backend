@@ -13,6 +13,8 @@ dependencies = [
     "pydantic-settings>=2.2",
     "apscheduler>=3.10",
     "selectolax>=0.3.16",
+    # zoneinfo needs a tz database on Windows (premierleague kickoff times)
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]

@@ -25,13 +25,14 @@ class FakeSource(Source):
 
 def _real_sources() -> dict[str, FakeSource]:
     """Fakes mirroring the real providers' coverage tables."""
-    from app.core.sources import championat, espn, matchtv, sportsru
+    from app.core.sources import championat, espn, matchtv, premierleague, sportsru
 
     return {
         "sportsru": FakeSource("sportsru", set(sportsru.SLUG_TO_LEAGUE.values())),
         "championat": FakeSource("championat", set(championat.LEAGUE_TARGETS)),
         "matchtv": FakeSource("matchtv", set(matchtv.LEAGUE_KEYWORDS)),
         "espn": FakeSource("espn", set(espn.LEAGUE_TARGETS)),
+        "premierleague": FakeSource("premierleague", set(premierleague.LEAGUE_TARGETS)),
     }
 
 
@@ -75,6 +76,10 @@ def test_healthy_all_providers_assignment():
     # stage 16v: the event-style set ESPN serves alone (NFL, tennis, UFC, F1)
     for lid in ("football/nfl", "tennis/atp", "tennis/wta", "mma/ufc", "racing/f1"):
         assert lid in games["espn"]
+
+    # stage 18a: premierleague owns the FA Cup games; ESPN backs it up
+    assert "soccer/eng.fa" in games["premierleague"]
+    assert "soccer/eng.fa" not in games.get("espn", [])
 
     # standings: MatchTV has no tables — championat owns the Russian leagues'
     assert "hockey/matchtv.vhl" in standings["championat"]
@@ -123,6 +128,21 @@ def test_disabled_matchtv_falls_back_to_championat():
     # standings: Ekstraklasa tables come from championat too
     standings = assignment.assign_standings(sources, CATALOG.ids())
     assert "soccer/matchtv.pol.1" in standings.get("championat", [])
+
+
+def test_disabled_premierleague_falls_back_to_espn():
+    """Stage 18a: the FA Cup chain is ("premierleague", "espn") — when the
+    site-API provider is off (or blocked), ESPN re-owns the games."""
+    sources = _real_sources()
+    sources.pop("premierleague")  # disabled via config
+    games = assignment.assign_games(sources, CATALOG.ids())
+    assert "soccer/eng.fa" in games.get("espn", [])
+    assert len(_all_leagues(games)) == len(set(_all_leagues(games)))
+
+    # blocked (403/429) works the same: the chain falls through to ESPN
+    games = assignment.assign_games(_real_sources(), CATALOG.ids(),
+                                    frozenset({"premierleague"}))
+    assert "soccer/eng.fa" in games.get("espn", [])
 
 
 def test_no_sources_nothing_assigned():

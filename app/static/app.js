@@ -644,6 +644,12 @@ const PROVIDER_ROWS = [
     title: "ESPN",
     desc: "Зарубежные лиги и автоматический fallback при блоке/выключении основных.",
   },
+  {
+    key: "provider_premierleague",
+    name: "premierleague",
+    title: "Premier League (FA Cup)",
+    desc: "Кубок Англии: полная сетка по раундам, счёт и пенальти; при блоке подхватывает ESPN.",
+  },
 ];
 
 function toggleRow(key, title, desc, on, changed) {

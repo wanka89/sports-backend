@@ -36,6 +36,9 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     # championat gained Ekstraklasa standings (stage 16v), but MatchTV's
     # match centre stays the richer day feed for the league's games.
     "soccer/matchtv.pol.1": ("matchtv", "championat"),
+    # stage 18a: premierleague.com's site API carries the whole FA Cup grid
+    # (every round, scores, penalties) — ESPN stays as the fallback.
+    "soccer/eng.fa": ("premierleague", "espn"),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own
