@@ -1,0 +1,122 @@
+"""Stage-9 tests: per-league provider assignment (no double games, fallbacks)."""
+from __future__ import annotations
+
+from app.core.leagues import CATALOG
+from app.core.sources import assignment
+from app.core.sources.base import Source, SourceResult
+
+
+class FakeSource(Source):
+    """Provider stub claiming a fixed set of leagues."""
+
+    def __init__(self, name: str, leagues: set[str]):
+        self.name = name
+        self._leagues = leagues
+
+    def supports(self, league_id: str) -> bool:
+        return league_id in self._leagues
+
+    async def fetch(self, leagues, day):
+        return SourceResult(provider=self.name)
+
+    async def fetch_standings(self, league_id):
+        return None
+
+
+def _real_sources() -> dict[str, FakeSource]:
+    """Fakes mirroring the real providers' coverage tables."""
+    from app.core.sources import championat, espn, matchtv, sportsru
+
+    return {
+        "sportsru": FakeSource("sportsru", set(sportsru.SLUG_TO_LEAGUE.values())),
+        "championat": FakeSource("championat", set(championat.LEAGUE_TARGETS)),
+        "matchtv": FakeSource("matchtv", set(matchtv.LEAGUE_KEYWORDS)),
+        "espn": FakeSource("espn", set(espn.LEAGUE_TARGETS)),
+    }
+
+
+def _all_leagues(m: dict[str, list[str]]) -> list[str]:
+    return [lid for lids in m.values() for lid in lids]
+
+
+def test_every_supported_league_gets_exactly_one_games_owner():
+    sources = _real_sources()
+    games_map = assignment.assign_games(sources, CATALOG.ids())
+    owners = _all_leagues(games_map)
+    assert len(owners) == len(set(owners))  # nobody gets a league twice
+    supported = {
+        lid for s in sources.values() for lid in CATALOG.ids() if s.supports(lid)
+    }
+    assert set(owners) == supported  # nobody is left behind
+
+
+def test_healthy_all_providers_assignment():
+    sources = _real_sources()
+    games = assignment.assign_games(sources, CATALOG.ids())
+    standings = assignment.assign_standings(sources, CATALOG.ids())
+
+    # championat leads games for the Russian/European set
+    assert "hockey/khl" in games["championat"]
+    assert "hockey/nhl" in games["championat"]
+    assert "soccer/rus.1" in games["championat"]
+    assert "basketball/nba" in games["championat"]  # only championat covers it
+
+    # matchtv owns the games of the leagues it namespaces
+    assert "hockey/matchtv.vhl" in games["matchtv"]
+    assert "hockey/matchtv.mhl" in games["matchtv"]
+    assert "basketball/matchtv.vtb" in games["matchtv"]
+    assert "hockey/matchtv.whl" in games["matchtv"]
+    assert "soccer/matchtv.pol.1" in games["matchtv"]
+
+    # espn owns the leagues nobody else covers
+    assert "soccer/sco.1" in games["espn"]
+    assert "baseball/mlb" in games["espn"]
+
+    # standings: MatchTV has no tables — championat owns the Russian leagues'
+    assert "hockey/matchtv.vhl" in standings["championat"]
+    assert "basketball/matchtv.vtb" in standings["championat"]
+    assert "hockey/matchtv.vhl" not in standings.get("matchtv", [])
+    assert "soccer/sco.1" in standings["espn"]
+
+    # and again: one owner per league per kind
+    assert len(_all_leagues(games)) == len(set(_all_leagues(games)))
+    assert len(_all_leagues(standings)) == len(set(_all_leagues(standings)))
+
+
+def test_blocked_championat_falls_through_to_sportsru():
+    sources = _real_sources()
+    games = assignment.assign_games(sources, CATALOG.ids(), frozenset({"championat"}))
+    assert "hockey/khl" in games.get("sportsru", [])
+    assert "hockey/nhl" in games.get("sportsru", [])
+    assert "hockey/khl" not in games.get("championat", [])
+    # leagues only championat covers (NBA/MLS) go unassigned this pass
+    assert "basketball/nba" not in _all_leagues(games)
+    assert "soccer/usa.1" not in _all_leagues(games)
+    # standings follow the same chain: sportsru backs championat up
+    standings = assignment.assign_standings(sources, CATALOG.ids(), frozenset({"championat"}))
+    assert "hockey/khl" in standings.get("sportsru", [])
+
+
+def test_disabled_matchtv_falls_back_to_championat():
+    sources = _real_sources()
+    sources.pop("matchtv")  # disabled via config
+    games = assignment.assign_games(sources, CATALOG.ids())
+    assert "hockey/matchtv.vhl" in games.get("championat", [])
+    assert "hockey/matchtv.mhl" in games.get("championat", [])
+    assert "basketball/matchtv.vtb" in games.get("championat", [])
+    # ЖХЛ and Ekstraklasa are MatchTV-only -> no games owner at all
+    assert "hockey/matchtv.whl" not in _all_leagues(games)
+    assert "soccer/matchtv.pol.1" not in _all_leagues(games)
+
+
+def test_no_sources_nothing_assigned():
+    games = assignment.assign_games({}, CATALOG.ids())
+    assert games == {}
+
+
+def test_override_leads_actually_support_their_league():
+    sources = _real_sources()
+    for lid, chain in assignment.GAMES_OVERRIDES.items():
+        assert lid in CATALOG.ids()
+        assert chain[0] in sources
+        assert sources[chain[0]].supports(lid)

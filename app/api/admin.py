@@ -85,7 +85,7 @@ def status() -> StatusOut:
         for st in states
     ]
     # sources that have never run yet still deserve a row
-    pool = {"sportsru", "championat"}
+    pool = set(collector.provider_names())
     providers += [
         ProviderStatusOut(name=name, enabled=name in enabled)
         for name in sorted(pool - {p.name for p in providers})

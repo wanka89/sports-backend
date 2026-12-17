@@ -52,6 +52,7 @@ class Club(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     name: Mapped[str] = mapped_column(String)
     short_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    sport: Mapped[str] = mapped_column(String, default="")  # merge scope: soccer/hockey/basketball/...
     logo_url: Mapped[str | None] = mapped_column(String, nullable=True)
     updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
 

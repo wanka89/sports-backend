@@ -1,9 +1,12 @@
 """Collector: turn a SourceResult into persisted rows.
 
 Idempotent: re-running with the same data does not duplicate. Clubs are keyed
-by (provider, provider_id); the same club from two providers stays two
-identities for now (cross-provider merging is a later concern handled by an
-alias/metadata table).
+by (provider, provider_id); on top of that, stage 9 merges clubs whose
+normalised names are equal within one sport, so the same club arriving from
+two providers (e.g. championat, then sports.ru after a fallback block)
+collapses to a single record with artwork instead of forking a second one.
+Cross-language aliases (ESPN vs the Russian feeds) are a later concern handled
+by an alias/metadata table.
 """
 from __future__ import annotations
 
@@ -14,30 +17,73 @@ from sqlalchemy.orm import Session
 from app.core import models
 from app.core.sources.base import SideRecord, SourceResult, StandingTable
 
+#: characters that only decorate club names — «АО "Спартак"» vs АО Спартак
+_QUOTE_CHARS = "«»\"'`´'’“”"
+
 
 def _now_ms() -> int:
     return int(dt.datetime.now(dt.UTC).timestamp() * 1000)
 
 
+def _normalize_name(name: str) -> str:
+    """Conservative normalisation for cross-provider club matching.
+
+    Lowercase, ё->е, quotes/punctuation -> space, whitespace collapsed.
+    Deliberately does not strip words or translate anything: only cosmetic
+    differences should merge («ХК СКА» vs «хк ска»), anything else stays
+    distinct — a wrong merge is worse than a missed one.
+    """
+    s = name.lower().replace("ё", "е")
+    for ch in _QUOTE_CHARS:
+        s = s.replace(ch, " ")
+    s = "".join(ch if ch.isalnum() or ch == "-" else " " for ch in s)
+    return " ".join(s.split())
+
+
+def _sport_of(league_id: str | None) -> str:
+    """Sport segment of a catalog league id ('' when unknown)."""
+    return league_id.split("/", 1)[0] if league_id and "/" in league_id else ""
+
+
+class _ClubCache:
+    """Per-persist-call caches for :func:`_resolve_club`.
+
+    ``by_identity``: (provider, provider_id) -> club_id.
+    ``by_name``: (sport, normalised name) -> club_id.
+
+    The session runs with ``autoflush=False``, so clubs created moments ago
+    are invisible to queries; the caches keep repeat lookups (the same club in
+    two games of a day, standings after games) correct without flushing.
+    """
+
+    def __init__(self) -> None:
+        self.by_identity: dict[tuple[str, str], str] = {}
+        self.by_name: dict[tuple[str, str], str] = {}
+
+
+def _find_by_name(session: Session, sport: str, norm: str) -> str | None:
+    """An existing club in ``sport`` whose normalised name equals ``norm``."""
+    for club in session.query(models.Club).filter(models.Club.sport == sport).all():
+        if _normalize_name(club.name) == norm:
+            return club.id
+    return None
+
+
 def _resolve_club(session: Session, side: SideRecord,
-                  cache: dict[tuple[str, str], str] | None = None) -> str:
+                  cache: _ClubCache | None = None,
+                  league_id: str | None = None) -> str:
     """Find or create the canonical club for one side; return its id.
 
-    The session runs with ``autoflush=False``, so pending clubs are invisible
-    to queries: without ``cache``, one result containing the same club twice
-    (a club playing two games a day, standings after games) would create two
-    Club rows with the same id and fail the commit. The caller passes one
-    cache dict per result.
+    Identity is keyed by (provider, provider_id). Before creating a new club,
+    stage 9 looks for an existing one in the same sport whose normalised name
+    matches: the same club from two providers then attaches its identity to
+    the existing record instead of forking a duplicate. ``league_id`` supplies
+    the sport scope — without it (standalone club records) no merge happens.
     """
-    if not side.provider_id:
-        # Fighters/nations without a provider id: key on the name.
-        provider_id = side.name.strip().lower()
-    else:
-        provider_id = side.provider_id
-    if cache is not None:
-        key = (side.provider, provider_id)
-        if key in cache:
-            return cache[key]
+    provider_id = side.provider_id or side.name.strip().lower()
+    identity_key = (side.provider, provider_id)
+    if cache is not None and identity_key in cache.by_identity:
+        return cache.by_identity[identity_key]
 
     identity = (
         session.query(models.ClubIdentity)
@@ -48,20 +94,34 @@ def _resolve_club(session: Session, side: SideRecord,
         identity.provider_name = side.name or identity.provider_name
         identity.logo_url = side.logo_url or identity.logo_url
         if cache is not None:
-            cache[(side.provider, provider_id)] = identity.club_id
+            cache.by_identity[identity_key] = identity.club_id
         return identity.club_id
 
-    club_id = f"{side.provider}:{provider_id}"
-    club = session.get(models.Club, club_id)
-    if club is None:
-        club = models.Club(
-            id=club_id,
-            name=side.name,
-            short_name=side.short_name,
-            logo_url=side.logo_url,
-            updated_ms=_now_ms(),
-        )
-        session.add(club)
+    sport = _sport_of(league_id)
+    norm = _normalize_name(side.name) if sport and side.name else ""
+    merge_key = (sport, norm) if sport and norm else None
+
+    club_id: str | None = None
+    if merge_key is not None:
+        if cache is not None and merge_key in cache.by_name:
+            club_id = cache.by_name[merge_key]
+        else:
+            club_id = _find_by_name(session, sport, norm)
+
+    if club_id is None:
+        club_id = f"{side.provider}:{provider_id}"
+        club = session.get(models.Club, club_id)
+        if club is None:
+            club = models.Club(
+                id=club_id,
+                name=side.name,
+                short_name=side.short_name,
+                sport=sport,
+                logo_url=side.logo_url,
+                updated_ms=_now_ms(),
+            )
+            session.add(club)
+
     # attach this provider identity
     session.add(
         models.ClubIdentity(
@@ -73,7 +133,9 @@ def _resolve_club(session: Session, side: SideRecord,
         )
     )
     if cache is not None:
-        cache[(side.provider, provider_id)] = club_id
+        cache.by_identity[identity_key] = club_id
+        if merge_key is not None:
+            cache.by_name[merge_key] = club_id
     return club_id
 
 
@@ -93,11 +155,11 @@ def persist(session: Session, result: SourceResult, *, games: bool = True, clubs
     source. Returns the number of games written.
     """
     written = 0
-    cache: dict[tuple[str, str], str] = {}
+    cache = _ClubCache()
     if games:
         for g in result.games:
-            home_id = _resolve_club(session, g.home, cache) if g.home else None
-            away_id = _resolve_club(session, g.away, cache) if g.away else None
+            home_id = _resolve_club(session, g.home, cache=cache, league_id=g.league_id) if g.home else None
+            away_id = _resolve_club(session, g.away, cache=cache, league_id=g.league_id) if g.away else None
 
             existing = session.get(models.Game, g.id)
             game = existing or models.Game(id=g.id, league_id=g.league_id, source=g.source)
@@ -153,11 +215,12 @@ def persist_standings(session: Session, table: StandingTable) -> int:
         .delete()
     )
     written = 0
-    cache: dict[tuple[str, str], str] = {}
+    cache = _ClubCache()
     for row in table.rows:
         club_id = _resolve_club(
             session,
             cache=cache,
+            league_id=table.league_id,
             side=SideRecord(
                 provider=row.provider,
                 provider_id=row.provider_id,

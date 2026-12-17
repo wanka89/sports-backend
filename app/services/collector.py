@@ -1,9 +1,14 @@
 """Collection orchestration: fetch from enabled sources, persist, bookkeep.
 
-One pass = games for a day + standings tables for every league each source can
-serve. Sources are independent: a blocked or broken provider only affects its
-own slice of the pass (its own ``SourceState`` row), the others still run.
-Used by the manual admin endpoint now; the scheduler (stage 4) calls the same
+Stage 9: leagues are split between providers by *assignment* (see
+``app.core.sources.assignment``) — every league's games come from exactly one
+provider and its standings table from exactly one, so the calendar no longer
+doubles and tables no longer flip-flop. A provider blocked from an earlier
+pass is skipped and its leagues fall through to the next in the chain. Sources
+stay independent: a blocked or broken provider only affects its own slice of
+the pass (its own ``SourceState`` row), the others still run.
+
+Used by the manual admin endpoint; the scheduler (stage 4) calls the same
 function on its cadences. The DB session is synchronous while sources are
 async — sqlite with ``check_same_thread=False`` makes that safe within a
 single coroutine.
@@ -18,7 +23,7 @@ from app.collect import persist, persist_standings
 from app.config import get_settings
 from app.core import models
 from app.core.leagues import CATALOG
-from app.core.sources import championat, espn, matchtv, sportsru
+from app.core.sources import assignment, championat, espn, matchtv, sportsru
 from app.core.sources.base import Source, SourceBlockedError
 from app.db import get_session
 from app.services.runtime_settings import get_scope
@@ -37,6 +42,11 @@ def get_sources() -> list[Source]:
     settings = get_settings()
     enabled = {p.strip() for p in settings.enabled_providers.split(",") if p.strip()}
     return [_SOURCE_POOL[name]() for name in _SOURCE_POOL if name in enabled]
+
+
+def provider_names() -> list[str]:
+    """Every known provider name (pool order), enabled or not."""
+    return list(_SOURCE_POOL)
 
 
 def _now_ms() -> int:
@@ -63,11 +73,23 @@ def _record_source_state(session: Session, provider: str, warnings: list[str], b
     session.commit()
 
 
+def _blocked_names(session: Session, sources: dict[str, Source]) -> set[str]:
+    """Providers with an active block recorded by an earlier pass."""
+    now = _now_ms()
+    blocked: set[str] = set()
+    for name in sources:
+        state = session.get(models.SourceState, name)
+        if state is not None and state.blocked_until_ms > now:
+            blocked.add(name)
+    return blocked
+
+
 async def collect(day: str | None = None, standings: bool | None = None) -> dict:
     """One collection pass over the active sources; returns a summary dict.
 
-    Never raises for source problems — they land in ``warnings``. A blocked
-    provider (previous 403/429) is skipped, but the other sources still run.
+    Each league is fetched from exactly one provider for games and one for
+    standings (stage-9 assignment). A provider blocked from an earlier pass
+    is skipped; its leagues fall through to the next provider in the chain.
 
     ``standings=None`` defers to the runtime scope (``collect_standings``);
     an explicit True/False overrides it (manual admin trigger). The scope's
@@ -86,45 +108,66 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
         "warnings": [],
     }
 
-    sources = get_sources()
-    summary["leagues"] = sorted(
-        {lid for source in sources for lid in _supported(source)}
-    )
-
+    sources = {s.name: s for s in get_sources()}
     session = get_session()
     try:
         scope = get_scope(session)
         if standings is None:
             standings = scope["collect_standings"]
-        for source in sources:
-            await _collect_one(session, source, day, standings, summary, scope)
+
+        blocked = _blocked_names(session, sources)
+        for name in sorted(blocked):
+            state = session.get(models.SourceState, name)
+            summary["warnings"].append(
+                f"{name} blocked until {state.blocked_until_ms} ms — pass skipped"
+            )
+
+        league_ids = CATALOG.ids()
+        games_map = assignment.assign_games(sources, league_ids, frozenset(blocked))
+        standings_map = (
+            assignment.assign_standings(sources, league_ids, frozenset(blocked))
+            if standings else {}
+        )
+
+        assigned: set[str] = set()
+        for lids in games_map.values():
+            assigned.update(lids)
+        for lids in standings_map.values():
+            assigned.update(lids)
+        summary["leagues"] = sorted(assigned)
+
+        # one pass per provider over its assigned slice; pool order keeps the
+        # run deterministic (in a healthy pass only owners run — backups get
+        # empty slices and are skipped).
+        for provider in _SOURCE_POOL:
+            source = sources.get(provider)
+            if source is None:
+                continue
+            games = games_map.get(provider, [])
+            tables = standings_map.get(provider, [])
+            if not games and not tables:
+                continue
+            await _collect_one(session, source, day, games, tables, summary, scope)
     finally:
         session.close()
 
     return summary
 
 
-def _supported(source: Source) -> list[str]:
-    """League ids from the catalog that this source can serve."""
-    return sorted(l.id for l in CATALOG.all if source.supports(l.id))
-
-
-async def _collect_one(session: Session, source: Source, day: str, standings: bool,
+async def _collect_one(session: Session, source: Source, day: str,
+                       games_leagues: list[str], standings_leagues: list[str],
                        summary: dict, scope: dict[str, bool]) -> None:
-    """Fetch + persist one source; its failures stay inside this call."""
-    # pre-check: honour an active block from an earlier pass
-    state = session.get(models.SourceState, source.name)
-    if state is not None and state.blocked_until_ms > _now_ms():
-        summary["warnings"].append(
-            f"{source.name} blocked until {state.blocked_until_ms} ms — pass skipped"
-        )
-        return
+    """Fetch + persist one source's assigned leagues; failures stay local.
 
+    A ``SourceBlockedError`` mid-pass marks the provider blocked (the next
+    passes short-circuit it and its leagues fall through to the chain's next
+    entry); its standings slice is skipped for this pass.
+    """
     source_warnings: list[str] = []
     blocked = False
-    if scope["collect_games"] or scope["collect_clubs"]:
+    if games_leagues and (scope["collect_games"] or scope["collect_clubs"]):
         try:
-            result = await source.fetch(_supported(source), day)
+            result = await source.fetch(games_leagues, day)
             summary["games_written"] += persist(
                 session, result,
                 games=scope["collect_games"], clubs=scope["collect_clubs"],
@@ -134,11 +177,11 @@ async def _collect_one(session: Session, source: Source, day: str, standings: bo
             blocked = True
             source_warnings.append(f"blocked: {exc}")
             summary["warnings"].append(f"{source.name} blocked: {exc}")
-    # else: scope says neither games nor clubs are wanted — do not fetch the
-    # games feed at all; standings (if on) still run below.
+    # else: no games assigned, or scope says neither games nor clubs are
+    # wanted — do not fetch the games feed at all.
 
-    if standings and not blocked:
-        for league_id in _supported(source):
+    if standings_leagues and not blocked:
+        for league_id in standings_leagues:
             try:
                 table = await source.fetch_standings(league_id)
             except SourceBlockedError as exc:

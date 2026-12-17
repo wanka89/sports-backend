@@ -128,6 +128,91 @@ def test_standings_persist_and_serve(tmp_path, monkeypatch):
         assert empty == []
 
 
+def _db_setup(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "m.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    return session
+
+
+def _khl_result(provider: str, home_id: str, away_id: str,
+                home_name: str, away_name: str) -> SourceResult:
+    return SourceResult(
+        provider=provider,
+        games=[
+            GameRecord(
+                id=f"{provider}:hockey:1",
+                league_id="hockey/khl",
+                source=provider,
+                start_ms=_ms(16),
+                state="post",
+                home=SideRecord(provider=provider, provider_id=home_id, name=home_name, score="3"),
+                away=SideRecord(provider=provider, provider_id=away_id, name=away_name, score="2"),
+            )
+        ],
+    )
+
+
+def test_cross_provider_club_merge(tmp_path, monkeypatch):
+    """Same club from two providers -> one club row with two identities."""
+    session = _db_setup(tmp_path, monkeypatch)
+
+    persist(session, _khl_result("championat", "2502", "2531", "Ак Барс", "Торпедо"))
+    # sportsru fallback pass: same clubs, other provider ids, decorative quotes
+    persist(session, _khl_result("sportsru", "692", "1024", "«Ак Барс»", "Торпедо"))
+
+    clubs = session.query(models.Club).all()
+    assert len(clubs) == 2  # not 4 — each club merged across providers
+    ak_bars = session.get(models.Club, "championat:2502")
+    assert len(ak_bars.identities) == 2
+    assert {i.provider for i in ak_bars.identities} == {"championat", "sportsru"}
+    # the sportsru game points at the club championat created first
+    g = session.get(models.Game, "sportsru:hockey:1")
+    assert g.home_club_id == "championat:2502"
+    assert g.away_club_id == "championat:2531"
+    # re-running the championat pass changes nothing (idempotent merge)
+    persist(session, _khl_result("championat", "2502", "2531", "Ак Барс", "Торпедо"))
+    assert session.query(models.Club).count() == 2
+    session.close()
+
+
+def test_same_name_different_sport_stays_split(tmp_path, monkeypatch):
+    """«Зенит» in soccer and in basketball are different clubs."""
+    session = _db_setup(tmp_path, monkeypatch)
+
+    soccer = SourceResult(
+        provider="sportsru",
+        games=[GameRecord(
+            id="sportsru:soccer:1", league_id="soccer/rus.1", source="sportsru",
+            start_ms=_ms(16), state="post",
+            home=SideRecord(provider="sportsru", provider_id="zenit", name="Зенит"),
+            away=SideRecord(provider="sportsru", provider_id="cska", name="ЦСКА"),
+        )],
+    )
+    basketball = SourceResult(
+        provider="championat",
+        games=[GameRecord(
+            id="championat:basketball:1", league_id="basketball/nba", source="championat",
+            start_ms=_ms(16), state="post",
+            home=SideRecord(provider="championat", provider_id="zenit", name="Зенит"),
+            away=SideRecord(provider="championat", provider_id="cska", name="ЦСКА"),
+        )],
+    )
+    persist(session, soccer)
+    persist(session, basketball)
+
+    clubs = session.query(models.Club).all()
+    assert len(clubs) == 4  # sport scope keeps soccer/basketball «Зенит» apart
+    sports = {c.sport for c in clubs}
+    assert sports == {"soccer", "basketball"}
+    session.close()
+
+
 def test_admin_collect_endpoint(tmp_path, monkeypatch):
     """POST /admin/collect with a stubbed source: games + tables land in the DB."""
     monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "a.db"))
