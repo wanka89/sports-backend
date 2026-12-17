@@ -34,4 +34,10 @@ data/
 
 # Local tooling
 .serena/
-scripts/audit_out.txt
+scripts/
+
+# Dev artifacts — local-only, repo carries code only
+AGENTS.md
+.opencode/
+docs/
+tests/fixtures/
