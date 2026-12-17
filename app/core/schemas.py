@@ -1,7 +1,7 @@
 """Pydantic response schemas — the ready-made shapes the frontend consumes."""
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class LeagueOut(BaseModel):
@@ -142,7 +142,16 @@ class AdminSettingsOut(BaseModel):
 
 
 class ScopeUpdate(BaseModel):
-    """Partial update for PUT /admin/settings; None = leave as-is."""
+    """Partial update for PUT /admin/settings; None = leave as-is.
+
+    ``extra="allow"``: provider switches are dynamic — every new provider in
+    the collector pool must be togglable without touching this model (the
+    stage-18a UI test caught ``provider_premierleague`` being silently
+    dropped -> 400 "Nothing to update"). Unknown names are still rejected
+    by the handler against the provider pool.
+    """
+
+    model_config = ConfigDict(extra="allow")
 
     collect_games: bool | None = None
     collect_standings: bool | None = None
@@ -153,6 +162,7 @@ class ScopeUpdate(BaseModel):
     provider_championat: bool | None = None
     provider_matchtv: bool | None = None
     provider_espn: bool | None = None
+    provider_premierleague: bool | None = None
 
 
 class SubscriptionsOut(BaseModel):

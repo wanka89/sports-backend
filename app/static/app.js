@@ -340,10 +340,11 @@ async function renderCollect() {
     const day = $("#collect-day").value || todayISO();
     const standings = $("#collect-standings").checked;
     btn.disabled = true;
-    btn.querySelector("span").textContent = "Идёт сбор…";
+    btn.textContent = "Идёт сбор…"; // plain button text: querying a child <span> here threw TypeError and froze the button (stage-18a UI test)
     $("#collect-result").innerHTML = skeleton(3);
     try {
-      const r = await fetch(`/admin/collect?day=${encodeURIComponent(day)}&standings=${standings}`);
+      // POST — the endpoint is @router.post; a method-less fetch was a GET -> 405
+      const r = await fetch(`/admin/collect?day=${encodeURIComponent(day)}&standings=${standings}`, { method: "POST" });
       if (!r.ok) throw new Error(`collect -> ${r.status}`);
       const s = await r.json();
       $("#collect-result").innerHTML = `
@@ -365,7 +366,7 @@ async function renderCollect() {
       toast(String(e.message), true);
     } finally {
       btn.disabled = false;
-      btn.querySelector("span").textContent = "Запустить сбор";
+      btn.textContent = "Запустить сбор";
     }
   });
 }

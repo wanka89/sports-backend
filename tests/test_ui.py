@@ -79,6 +79,13 @@ def test_static_files_served(tmp_path, monkeypatch):
 
         js = client.get("/app.js")
         assert js.status_code == 200
+        # Stage-18a web-UI test caught two manual-collect regressions here:
+        # 1) btn.querySelector("span") on the span-less button threw TypeError
+        #    before the try/finally, freezing the button forever;
+        # 2) the fetch had no method (GET) while /admin/collect is POST-only.
+        assert 'btn.querySelector("span")' not in js.text
+        assert 'method: "POST"' in js.text
+        assert "/admin/collect?day=" in js.text
 
 
 def test_admin_status(tmp_path, monkeypatch):
@@ -151,6 +158,33 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
 
         # empty update -> 400, not a silent no-op
         assert client.put("/admin/settings", json={}).status_code == 400
+
+
+def test_every_provider_flag_roundtrips(tmp_path, monkeypatch):
+    """Each provider in the pool accepts a runtime flag flip.
+
+    The stage-18a UI test caught ScopeUpdate silently dropping
+    provider_premierleague (Pydantic's default extra="ignore"): the settings
+    toggle died with a 400 "Nothing to update". The model now allows extra
+    keys, and this roundtrip keeps every future provider honest — plus a
+    truly unknown name is still rejected.
+    """
+    _db_setup(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        names = client.get("/admin/settings").json()["providers"]
+        assert "premierleague" in names  # the flag the UI test caught
+        for name in names:
+            r = client.put("/admin/settings", json={f"provider_{name}": False})
+            assert r.status_code == 200, f"{name}: off-flip rejected"
+            assert r.json()["providers"][name] is False
+        for name in names:
+            r = client.put("/admin/settings", json={f"provider_{name}": True})
+            assert r.status_code == 200, f"{name}: on-flip rejected"
+            assert r.json()["providers"][name] is True
+
+        # extra="allow" must not weaken validation of unknown providers
+        assert client.put("/admin/settings",
+                          json={"provider_nosuch": True}).status_code == 400
 
 
 def test_provider_and_retention_roundtrip(tmp_path, monkeypatch):
