@@ -17,7 +17,7 @@ dist/
 *.db
 *.sqlite
 *.sqlite3
-data/
+/data/
 
 # Editor / OS
 .vscode/

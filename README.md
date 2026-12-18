@@ -39,6 +39,21 @@ the sport (lowercase, ё→е, quotes/punctuation → spaces). New clubs
 register their name variants as aliases; the same club from two sources is
 one record, not two.
 
+**Club languages & logos** (`app/core/club_lang.py`): feeds live in two
+name worlds — championat/sportsru/matchtv write Russian, ESPN writes
+English — and the API serves both (`?lang=ru`). Static dictionaries bridge
+them: pre-generated snapshots in `app/data/` (football clubs from
+OpenFootballBase-Data for RU/KZ/BLR; hockey clubs from Wikidata Q4498974)
+plus the hand-kept `CLUB_RU` table. Lookups are sport-aware («Торпедо» is
+FC Torpedo Moscow in soccer, HK Torpedo in hockey); namesakes resolve by
+Wikipedia popularity («Зенит» → Zenit Saint Petersburg). After every
+collection pass an idempotent enrich step renames Russian canonical names
+to English (keeping the Russian in `name_ru`, registering both variants as
+merge aliases), fills missing Russian names, and fills missing logos.
+Names the dictionaries miss get an honest machine transliteration
+(«Спартак» → "Spartak", marked as approximate by its alias source); club
+ids never change.
+
 ## Data model
 
 - **League** — competition keyed by `sport/slug` (e.g. `soccer/rus.1`,
@@ -115,6 +130,23 @@ sport, live first), **Standings**, **Settings** (runtime toggles),
 **API** (endpoint docs + frontend integration guide). Responsive down to
 phone widths (390px): sidebar becomes a header, the grid collapses, wide
 standings scroll horizontally.
+
+## Data sourcing & attribution
+
+Live data comes from the providers listed above. Static name/logo data is
+pre-generated into `app/data/` (committed, refreshed offline by scripts):
+
+| File | Source | Terms |
+|---|---|---|
+| `club_names_football.json` | [OpenFootballBase-Data](https://github.com/florentfougeres/OpenFootballBase-Data) club slice (RU/KZ/BLR): EN + RU names, Commons logos | club data derived from Wikidata (CC0); repo text CC BY-SA 4.0 — attribution kept in the snapshot |
+| `club_names_hockey.json` | Wikidata Q4498974 (ice hockey club): ru/en labels + logo images | Wikidata data CC0; logos via Wikimedia Commons (per-file terms) |
+| `CLUB_RU` (`espn_localize.py`) | hand-kept ESPN translation table | — |
+
+Two Ekstraklasa newcomers («Мотор», «Вечиста Краков») have no emblem on
+any provider CDN; their logo URLs come from TheSportsDB's free tier (free
+key, non-commercial use — attribution per their terms) and live in the
+curated `_EXTRA_LOGOS` map, so championat's own emblem takes over once it
+has one.
 
 ## Run & test
 

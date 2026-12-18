@@ -1,0 +1,2328 @@
+{
+ "source": "OpenFootballBase-Data data/source/clubs_football.csv (github.com/florentfougeres/OpenFootballBase-Data), raw CSV snapshot",
+ "license": "club data derived from Wikidata (CC0); repository text CC BY-SA 4.0 — attribution kept here per repo terms",
+ "countries": [
+  "BLR",
+  "KZ",
+  "RU"
+ ],
+ "clubs": [
+  {
+   "en": "Academy 05",
+   "ru": "Академия 05",
+   "qid": "Q121590463",
+   "country": "KZ",
+   "wiki": 1
+  },
+  {
+   "en": "Akademia Ontustik",
+   "ru": "Оңтүстік Академия",
+   "qid": "Q64869596",
+   "country": "KZ",
+   "wiki": 3
+  },
+  {
+   "en": "Aksu FK",
+   "ru": "Ақсу ФК",
+   "qid": "Q16433624",
+   "country": "KZ",
+   "wiki": 1
+  },
+  {
+   "en": "Aktobe City",
+   "ru": "Актобе Сити",
+   "qid": "Q115254592",
+   "country": "KZ",
+   "wiki": 0
+  },
+  {
+   "en": "Alma-KTZH",
+   "ru": "Алма-ҚТЖ",
+   "qid": "Q2839065",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "Amkal",
+   "ru": "Амкал",
+   "qid": "Q113550266",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "Arman",
+   "ru": "Арман",
+   "qid": "Q28671168",
+   "country": "KZ",
+   "wiki": 1
+  },
+  {
+   "en": "Baltika-BFU",
+   "ru": "Балтика-БФУ",
+   "qid": "Q107579272",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "BIIK Shymkent",
+   "ru": "БИІК-Қазығұрт",
+   "qid": "Q2877076",
+   "country": "KZ",
+   "wiki": 16
+  },
+  {
+   "en": "BSC Kristall",
+   "ru": "Кристалл",
+   "qid": "Q16667296",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "BSC Spartak Moscow",
+   "ru": "Спартак (пляжный футбольный клуб, Москва)",
+   "qid": "Q4430716",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "CSKA Moscow",
+   "ru": "ЦСКА",
+   "qid": "Q117952652",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "CSKA-2",
+   "ru": "ЦСКА-2",
+   "qid": "Q4502966",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "Dinamo (AMF futsal club)",
+   "ru": "Динамо (футзальный клуб, Москва)",
+   "qid": "Q4161850",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "Dinamo Bolshevo",
+   "ru": "Динамо",
+   "qid": "Q9207562",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "Donchanka",
+   "ru": "Дончанка",
+   "qid": "Q85859806",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "FC Akademiya Futbola Rostov-on-Don",
+   "ru": "Академия футбола имени В. Понедельника",
+   "qid": "Q36136032",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Akhmat Grozny",
+   "ru": "Ахмат",
+   "qid": "Q240444",
+   "country": "RU",
+   "wiki": 49
+  },
+  {
+   "en": "FC Akron Tolyatti",
+   "ru": "Акрон",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Akron_Togliatti.png",
+   "qid": "Q65124755",
+   "country": "RU",
+   "wiki": 21
+  },
+  {
+   "en": "FC Akron-2 Tolyatti",
+   "ru": "Акрон-2",
+   "qid": "Q121027259",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Aksu",
+   "ru": "Ақсу",
+   "qid": "Q65250119",
+   "country": "KZ",
+   "wiki": 13
+  },
+  {
+   "en": "FC Aktobe",
+   "ru": "Ақтөбе ФК",
+   "qid": "Q194170",
+   "country": "KZ",
+   "wiki": 41
+  },
+  {
+   "en": "FC Akzhayik",
+   "ru": "Ақжайық ФК",
+   "qid": "Q557612",
+   "country": "KZ",
+   "wiki": 23
+  },
+  {
+   "en": "FC Alania Vladikavkaz",
+   "ru": "Алания",
+   "qid": "Q240438",
+   "country": "RU",
+   "wiki": 40
+  },
+  {
+   "en": "FC Alania-2 Vladikavkaz",
+   "ru": "Алания-2",
+   "qid": "Q107675572",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Alma-Ata",
+   "ru": "Алматы ФК",
+   "qid": "Q24360",
+   "country": "KZ",
+   "wiki": 17
+  },
+  {
+   "en": "FC Altai Semey",
+   "ru": "Алтай",
+   "qid": "Q23057839",
+   "country": "KZ",
+   "wiki": 13
+  },
+  {
+   "en": "FC Amkar Perm",
+   "ru": "Амкар",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Amkar_FC_logo_2021.png",
+   "qid": "Q274642",
+   "country": "RU",
+   "wiki": 43
+  },
+  {
+   "en": "FC Angusht Nazran",
+   "ru": "Ангушт",
+   "qid": "Q2558097",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC Arman",
+   "ru": "Арман ФК",
+   "qid": "Q1046321",
+   "country": "KZ",
+   "wiki": 7
+  },
+  {
+   "en": "FC Arsenal Tula",
+   "ru": "Арсенал",
+   "qid": "Q2817362",
+   "country": "RU",
+   "wiki": 38
+  },
+  {
+   "en": "FC Arsenal-2 Tula",
+   "ru": "Арсенал-2 (футбольный клуб)",
+   "qid": "Q18109798",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Arys",
+   "ru": "Арыс (футбол клубы, 2022)",
+   "qid": "Q117214341",
+   "country": "KZ",
+   "wiki": 2
+  },
+  {
+   "en": "FC Astana",
+   "ru": "Астана (футбол клубы, 2009)",
+   "qid": "Q779698",
+   "country": "KZ",
+   "wiki": 49
+  },
+  {
+   "en": "FC Astrakhan",
+   "ru": "Астрахань",
+   "qid": "Q2919650",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Atom Novovoronezh",
+   "ru": "Атом",
+   "qid": "Q19613318",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Atyrau",
+   "ru": "Атырау ФК",
+   "qid": "Q733451",
+   "country": "KZ",
+   "wiki": 30
+  },
+  {
+   "en": "FC Avangard",
+   "ru": "Авангард ФК",
+   "qid": "Q5424828",
+   "country": "KZ",
+   "wiki": 4
+  },
+  {
+   "en": "FC Avangard Kursk",
+   "ru": "Авангард",
+   "qid": "Q791604",
+   "country": "RU",
+   "wiki": 21
+  },
+  {
+   "en": "FC Avtodor Vladikavkaz",
+   "ru": "Автодор",
+   "qid": "Q1975398",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Avtozapchast Baksan",
+   "ru": "Автозапчасть",
+   "qid": "Q4056248",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Azhar",
+   "ru": "Ажар ФК",
+   "qid": "Q1046348",
+   "country": "KZ",
+   "wiki": 7
+  },
+  {
+   "en": "FC Baikal Irkutsk",
+   "ru": "Байкал",
+   "qid": "Q2042867",
+   "country": "RU",
+   "wiki": 9
+  },
+  {
+   "en": "FC Baikonur",
+   "ru": "Байқоңыр (футбол клубы)",
+   "qid": "Q21659260",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "FC Bakhchysarai",
+   "ru": "Бахчисарай (футбольный клуб)",
+   "qid": "Q21485205",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Balashikha",
+   "ru": "Балашиха",
+   "qid": "Q112570083",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Baltika Kaliningrad",
+   "ru": "Балтика",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/BaltykaFCLogo2018.png",
+   "qid": "Q795978",
+   "country": "RU",
+   "wiki": 33
+  },
+  {
+   "en": "FC Bayterek",
+   "ru": "Бәйтерек (футбол клубы)",
+   "qid": "Q4075760",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "FC Bezhitsa",
+   "ru": "Бежица",
+   "qid": "Q19613603",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC BGS",
+   "ru": "БГС Ақсай ФК",
+   "qid": "Q4736523",
+   "country": "KZ",
+   "wiki": 6
+  },
+  {
+   "en": "FC Biolog-Novokubansk Progress",
+   "ru": "Биолог-Новокубанск",
+   "qid": "Q3660104",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Bolat",
+   "ru": "Болат-АМТ",
+   "qid": "Q891262",
+   "country": "KZ",
+   "wiki": 8
+  },
+  {
+   "en": "FC Burevestnik Moscow",
+   "ru": "Буревестник",
+   "qid": "Q947173",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC CFKiS Lobnya",
+   "ru": "Лобня",
+   "qid": "Q4264777",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Chayka Peschanokopskoye",
+   "ru": "Чайка",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/FCChayka2020.png",
+   "qid": "Q25396688",
+   "country": "RU",
+   "wiki": 12
+  },
+  {
+   "en": "FC Chayka-M Peschanokopskoye",
+   "ru": "Чайка-М",
+   "qid": "Q139025838",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Chelyabinsk",
+   "ru": "Челябинск",
+   "qid": "Q1974456",
+   "country": "RU",
+   "wiki": 11
+  },
+  {
+   "en": "FC Chernomorets Novorossiysk",
+   "ru": "Черноморец",
+   "qid": "Q180475",
+   "country": "RU",
+   "wiki": 21
+  },
+  {
+   "en": "FC Chertanovo Moscow",
+   "ru": "Чертаново",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Chertanovo_FC_logo_2021.png",
+   "qid": "Q2457917",
+   "country": "RU",
+   "wiki": 12
+  },
+  {
+   "en": "FC Chita",
+   "ru": "Чита",
+   "qid": "Q1389110",
+   "country": "RU",
+   "wiki": 16
+  },
+  {
+   "en": "FC CSKA Almaty",
+   "ru": "ЦСКА (Алматы ФК)",
+   "qid": "Q4502972",
+   "country": "KZ",
+   "wiki": 6
+  },
+  {
+   "en": "FC Digora",
+   "ru": "Дигора (футбольный клуб)",
+   "qid": "Q4161326",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Dinamo Almaty",
+   "ru": "Динамо",
+   "qid": "Q420613",
+   "country": "KZ",
+   "wiki": 8
+  },
+  {
+   "en": "FC Dinamo Moscow",
+   "ru": "Динамо",
+   "qid": "Q17497",
+   "country": "RU",
+   "wiki": 65
+  },
+  {
+   "en": "FC Dmitrov",
+   "ru": "Дмитров",
+   "qid": "Q4162926",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Dnepr Smolensk",
+   "ru": "Днепр",
+   "qid": "Q1975915",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC Domodedovo Moscow",
+   "ru": "Домодедово",
+   "qid": "Q18111960",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Dostyk",
+   "ru": "Достық",
+   "qid": "Q420585",
+   "country": "KZ",
+   "wiki": 9
+  },
+  {
+   "en": "FC Druzhba Arzamas",
+   "ru": "Дружба (футбольный клуб, Арзамас)",
+   "qid": "Q4168750",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Druzhba Maykop",
+   "ru": "Дружба",
+   "qid": "Q2914929",
+   "country": "RU",
+   "wiki": 12
+  },
+  {
+   "en": "FC Dynamo Barnaul",
+   "ru": "Динамо",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Dinamo_barnaul.png",
+   "qid": "Q1269080",
+   "country": "RU",
+   "wiki": 19
+  },
+  {
+   "en": "FC Dynamo Bryansk",
+   "ru": "Динамо",
+   "qid": "Q1269086",
+   "country": "RU",
+   "wiki": 18
+  },
+  {
+   "en": "FC Dynamo Kirov",
+   "ru": "Динамо",
+   "qid": "Q1974544",
+   "country": "RU",
+   "wiki": 11
+  },
+  {
+   "en": "FC Dynamo Kostroma",
+   "ru": "Динамо",
+   "qid": "Q2031159",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Dynamo Makhachkala",
+   "ru": "Динамо",
+   "qid": "Q2494171",
+   "country": "RU",
+   "wiki": 23
+  },
+  {
+   "en": "FC Dynamo Saint Petersburg",
+   "ru": "Динамо",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/OHK_Dynamo_logo.svg",
+   "qid": "Q1269122",
+   "country": "RU",
+   "wiki": 18
+  },
+  {
+   "en": "FC Dynamo Vladivostok",
+   "ru": "Динамо",
+   "qid": "Q16644304",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Dynamo Vologda",
+   "ru": "Динамо",
+   "qid": "Q1974492",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Dynamo Voronezh",
+   "ru": "Динамо",
+   "qid": "Q4161842",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Dynamo-2 Makhachkala",
+   "ru": "Динамо-2 (футбольный клуб, Махачкала)",
+   "qid": "Q120912821",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Dynamo-2 Moscow",
+   "ru": "Динамо-2 (футбольный клуб, Москва)",
+   "qid": "Q4161802",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Dynamo-2 Saint Petersburg",
+   "ru": "«Динамо-2» (Санкт-Петербург)",
+   "qid": "Q39045778",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Ekibastuz",
+   "ru": "Екібастұз ФК",
+   "qid": "Q2655709",
+   "country": "KZ",
+   "wiki": 10
+  },
+  {
+   "en": "FC Ekibastuzets",
+   "ru": "Екібастұз (футбол клубы, 1979)",
+   "qid": "Q2615094",
+   "country": "KZ",
+   "wiki": 11
+  },
+  {
+   "en": "FC Elista",
+   "ru": "Уралан",
+   "qid": "Q391102",
+   "country": "RU",
+   "wiki": 19
+  },
+  {
+   "en": "FC Energiya Chaykovsky",
+   "ru": "Энергия",
+   "qid": "Q4531949",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Energiya Volzhsky",
+   "ru": "Торпедо",
+   "qid": "Q1975949",
+   "country": "RU",
+   "wiki": 9
+  },
+  {
+   "en": "FC Energy Voronezh",
+   "ru": "Энергия",
+   "qid": "Q1976035",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC Fakel Voronezh",
+   "ru": "Факел",
+   "qid": "Q1388889",
+   "country": "RU",
+   "wiki": 26
+  },
+  {
+   "en": "FC Fakel-M Voronezh",
+   "ru": "Факел-М",
+   "qid": "Q4480657",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Forte Taganrog",
+   "ru": "Форте (футбольный клуб)",
+   "qid": "Q98079034",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC FShM Moscow",
+   "ru": "ФШМ",
+   "qid": "Q1980775",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Gefest",
+   "ru": "Гефест ФК",
+   "qid": "Q798143",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "FC Gornyak",
+   "ru": "Горняк",
+   "qid": "Q3496998",
+   "country": "KZ",
+   "wiki": 9
+  },
+  {
+   "en": "FC Gvardeyets Skvortsovo",
+   "ru": "Гвардеец",
+   "qid": "Q11710351",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Irkutsk",
+   "ru": "Иркутск (футбольный клуб)",
+   "qid": "Q120641899",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Irtysh Omsk",
+   "ru": "Иртыш",
+   "qid": "Q1633710",
+   "country": "RU",
+   "wiki": 13
+  },
+  {
+   "en": "FC Irtysh Pavlodar",
+   "ru": "Ертіс ФК",
+   "qid": "Q723483",
+   "country": "KZ",
+   "wiki": 35
+  },
+  {
+   "en": "FC Iskra Engels",
+   "ru": "Искра",
+   "qid": "Q4203924",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Iskra Novoaleksandrovsk",
+   "ru": "Искра",
+   "qid": "Q4203922",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Kabardey-ZET Nizhny Cherek",
+   "ru": "Кабардей",
+   "qid": "Q4206596",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Kairat",
+   "ru": "Қайрат ФК",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/FCKairat_logo.png",
+   "qid": "Q420594",
+   "country": "KZ",
+   "wiki": 49
+  },
+  {
+   "en": "FC Kairat Academy",
+   "ru": "Цесна ФК",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/FCKairat_logo.png",
+   "qid": "Q4208716",
+   "country": "KZ",
+   "wiki": 7
+  },
+  {
+   "en": "FC Kaisar",
+   "ru": "Қайсар ФК",
+   "qid": "Q740568",
+   "country": "KZ",
+   "wiki": 30
+  },
+  {
+   "en": "FC Kaluga",
+   "ru": "Калуга",
+   "qid": "Q4210385",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC KAMAZ Naberezhnye Chelny",
+   "ru": "ФК КАМАЗ",
+   "qid": "Q1140106",
+   "country": "RU",
+   "wiki": 24
+  },
+  {
+   "en": "FC Karelia-Discovery Petrozavodsk",
+   "ru": "Карелия-Дискавери",
+   "qid": "Q924067",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Kazakhmys",
+   "ru": "Қазақмыс ФК",
+   "qid": "Q1105789",
+   "country": "KZ",
+   "wiki": 11
+  },
+  {
+   "en": "FC Khan Tengri",
+   "ru": "Хан Тәңірі (футбол клубы)",
+   "qid": "Q115254587",
+   "country": "KZ",
+   "wiki": 4
+  },
+  {
+   "en": "FC Khimik Dzerzhinsk",
+   "ru": "Химик",
+   "qid": "Q4497682",
+   "country": "RU",
+   "wiki": 13
+  },
+  {
+   "en": "FC Khimik Koryazhma",
+   "ru": "Химик (футбольный клуб, Коряжма)",
+   "qid": "Q4497683",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Khimik Semiluki",
+   "ru": "Химик",
+   "qid": "Q20982679",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Khimik-Arsenal",
+   "ru": "Химик (футбольный клуб, Новомосковск)",
+   "qid": "Q4497686",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Khimik-Avgust",
+   "ru": "Химик-Август",
+   "qid": "Q112596725",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Khimki",
+   "ru": "Химки",
+   "qid": "Q727147",
+   "country": "RU",
+   "wiki": 39
+  },
+  {
+   "en": "FC Khopyor Balashov",
+   "ru": "Хопёр (футбольный клуб)",
+   "qid": "Q4499824",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Kolomna",
+   "ru": "Коломна",
+   "qid": "Q2089786",
+   "country": "RU",
+   "wiki": 9
+  },
+  {
+   "en": "FC Kolos Krasnodar",
+   "ru": "Колос (футбольный клуб, Краснодар)",
+   "qid": "Q4228500",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Kolos Pokrovskoye",
+   "ru": "Колос (футбольный клуб, Покровское)",
+   "qid": "Q4228498",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Kommunalnik Ulan-Ude",
+   "ru": "Селенга",
+   "qid": "Q4413560",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Kompozit Pavlovsky Posad",
+   "ru": "Композит",
+   "qid": "Q120686729",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Kosmos Dolgoprudny",
+   "ru": "Космос (футбольный клуб, Долгопрудный)",
+   "qid": "Q112242564",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Krasava",
+   "ru": "ФК «Красава»",
+   "qid": "Q106963823",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Krasnodar",
+   "ru": "Краснодар",
+   "qid": "Q220854",
+   "country": "RU",
+   "wiki": 62
+  },
+  {
+   "en": "FC Krasnodar-2",
+   "ru": "Краснодар-2 (футбольный клуб)",
+   "qid": "Q15384017",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Krasnoznamensk",
+   "ru": "ДЮСШ",
+   "qid": "Q4238747",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Krasnyi-SGAFKST",
+   "ru": "Красный-СГАФКСТ",
+   "qid": "Q96142980",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Krylia Sovetov Samara",
+   "ru": "Крылья Советов",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Krylia_Sovetov_logo.png",
+   "qid": "Q274778",
+   "country": "RU",
+   "wiki": 47
+  },
+  {
+   "en": "FC Krylya Sovetov Moscow",
+   "ru": "Крылья Советов",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Dush57.svg",
+   "qid": "Q4242863",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Kuban Holding",
+   "ru": "Кубань Холдинг",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/KubanHoldingLogo2018.png",
+   "qid": "Q65038152",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Kuban-2 Krasnodar",
+   "ru": "Кубань-2",
+   "qid": "Q20720663",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Kvant Obninsk",
+   "ru": "Квант",
+   "qid": "Q16481787",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Kyran",
+   "ru": "Қыран ФК",
+   "qid": "Q4250897",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "FC Kyzylzhar",
+   "ru": "Қызылжар ФК",
+   "qid": "Q630939",
+   "country": "KZ",
+   "wiki": 21
+  },
+  {
+   "en": "FC Lashyn",
+   "ru": "Лашын ФК",
+   "qid": "Q4255508",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "FC Leningradets Leningrad Oblast",
+   "ru": "Ленинградец",
+   "qid": "Q54871945",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Leon Saturn",
+   "ru": "Леон Сатурн",
+   "qid": "Q477073",
+   "country": "RU",
+   "wiki": 32
+  },
+  {
+   "en": "FC Lokomotiv Kaluga",
+   "ru": "Локомотив",
+   "qid": "Q4265840",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Lokomotiv Liski",
+   "ru": "Локомотив",
+   "qid": "Q4265842",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Lokomotiv Moscow",
+   "ru": "Локомотив",
+   "qid": "Q29115",
+   "country": "RU",
+   "wiki": 68
+  },
+  {
+   "en": "FC Lokomotiv Moscow",
+   "ru": "Локомотив (пляжный футбольный клуб, Москва)",
+   "qid": "Q4265827",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Lokomotiv Nizhny Novgorod",
+   "ru": "Локомотив-НН",
+   "qid": "Q391099",
+   "country": "RU",
+   "wiki": 13
+  },
+  {
+   "en": "FC Lokomotiv Saint Petersburg",
+   "ru": "Локомотив",
+   "qid": "Q1977726",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC LTI Leningrad",
+   "ru": "ЛТИ",
+   "qid": "Q16669667",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Luki-SKIF Velikiye Luki",
+   "ru": "Луки-СКИФ",
+   "qid": "Q4268838",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Lyubertsy-Korenyovo Lyubertsy",
+   "ru": "Люберцы (футбольный клуб)",
+   "qid": "Q4271451",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Magnitogorsk",
+   "ru": "Магнитогорск (футбольный клуб)",
+   "qid": "Q4274089",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Maktaaral",
+   "ru": "Мақтаарал",
+   "qid": "Q18712404",
+   "country": "KZ",
+   "wiki": 12
+  },
+  {
+   "en": "FC Mashuk-KMV Pyatigorsk",
+   "ru": "Машук-КМВ",
+   "qid": "Q2485771",
+   "country": "RU",
+   "wiki": 11
+  },
+  {
+   "en": "FC Megasport",
+   "ru": "Мегаспорт ФК",
+   "qid": "Q420609",
+   "country": "KZ",
+   "wiki": 9
+  },
+  {
+   "en": "FC Metallurg Asha",
+   "ru": "Металлург",
+   "qid": "Q16676061",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "FC Metallurg Lipetsk",
+   "ru": "Металлург",
+   "qid": "Q2914689",
+   "country": "RU",
+   "wiki": 11
+  },
+  {
+   "en": "FC Metallurg Vidnoye",
+   "ru": "Металлург-Видное",
+   "qid": "Q98075664",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Metallurg-Kuzbass Novokuznetsk",
+   "ru": "Металлург-Кузбасс",
+   "qid": "Q2631313",
+   "country": "RU",
+   "wiki": 11
+  },
+  {
+   "en": "FC Murom",
+   "ru": "Муром",
+   "qid": "Q30891079",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC MVO Moscow",
+   "ru": "МВО",
+   "qid": "Q545952",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Namys Almaty",
+   "ru": "Намыс ФК",
+   "qid": "Q420605",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "FC Nart Cherkessk",
+   "ru": "Нарт",
+   "qid": "Q4313465",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Nefis Kazan",
+   "ru": "Нефис (футбольный клуб)",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/FCNefisLogo.png",
+   "qid": "Q109852211",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Neftekhimik Nizhnekamsk",
+   "ru": "Нефтехимик",
+   "qid": "Q156709",
+   "country": "RU",
+   "wiki": 21
+  },
+  {
+   "en": "FC Neftyanik Bugulma",
+   "ru": "Нефтяник",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Bugulma-Runako.jpg",
+   "qid": "Q4318149",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Neftyanik Uray",
+   "ru": "Нефтяник (футбольный клуб, Урай)",
+   "qid": "Q4318152",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Neftyanik Yaroslavl",
+   "ru": "Нефтяник",
+   "qid": "Q4318154",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Nika Moscow",
+   "ru": "Ника",
+   "qid": "Q1827888",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Nizhny Novgorod",
+   "ru": "Пари Нижний Новгород",
+   "qid": "Q20740338",
+   "country": "RU",
+   "wiki": 27
+  },
+  {
+   "en": "FC Nosta Novotroitsk",
+   "ru": "Носта",
+   "qid": "Q510091",
+   "country": "RU",
+   "wiki": 12
+  },
+  {
+   "en": "FC Oka Stupino",
+   "ru": "Ока",
+   "qid": "Q4332435",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Okzhetpes",
+   "ru": "Оқжетпес ФК",
+   "qid": "Q931971",
+   "country": "KZ",
+   "wiki": 27
+  },
+  {
+   "en": "FC Okzhetpes (women)",
+   "ru": "Оқжетпес (қыздар футбол клубы)",
+   "qid": "Q4227518",
+   "country": "KZ",
+   "wiki": 7
+  },
+  {
+   "en": "FC Olimpia Volgograd",
+   "ru": "Олимпия",
+   "qid": "Q948182",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Ordabasy",
+   "ru": "Ордабасы ФК",
+   "qid": "Q849889",
+   "country": "KZ",
+   "wiki": 36
+  },
+  {
+   "en": "FC Orenburg",
+   "ru": "Оренбург",
+   "qid": "Q2095484",
+   "country": "RU",
+   "wiki": 35
+  },
+  {
+   "en": "FC Orenburg-2",
+   "ru": "Оренбург-2 (футбольный клуб)",
+   "qid": "Q39046071",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Oryol",
+   "ru": "Орёл",
+   "qid": "Q2621600",
+   "country": "RU",
+   "wiki": 11
+  },
+  {
+   "en": "FC Pari NN-2 Nizhny Novgorod",
+   "ru": "Пари НН-2",
+   "qid": "Q125018024",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Peresvet Podolsk",
+   "ru": "Пересвет (футбольный клуб)",
+   "qid": "Q107696250",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Petrotrest Saint Petersburg",
+   "ru": "Петротрест",
+   "qid": "Q2525021",
+   "country": "RU",
+   "wiki": 11
+  },
+  {
+   "en": "FC Petrovskiy Zamok Moscow",
+   "ru": "Петровский замок",
+   "qid": "Q107736160",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "FC Pobeda Khasavyurt",
+   "ru": "Победа",
+   "qid": "Q120681511",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Portovik-Energiya Kholmsk",
+   "ru": "Портовик",
+   "qid": "Q2389380",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Priazovye Yeysk",
+   "ru": "Приазовье (футбольный клуб)",
+   "qid": "Q4377621",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Progress Chernyakhovsk",
+   "ru": "Прогресс (футбольный клуб, Черняховск)",
+   "qid": "Q4379817",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Progress Kamensk-Shakhtinsky",
+   "ru": "Прогресс",
+   "qid": "Q16688667",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC PSK Dinskaya",
+   "ru": "ПСК",
+   "qid": "Q136396024",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Pskov",
+   "ru": "ФК Псков",
+   "qid": "Q1976650",
+   "country": "RU",
+   "wiki": 9
+  },
+  {
+   "en": "FC Rassvet Troitskoye",
+   "ru": "Рассвет",
+   "qid": "Q4390349",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Rodina Moscow",
+   "ru": "Родина (футбольный клуб, Москва)",
+   "qid": "Q66210522",
+   "country": "RU",
+   "wiki": 14
+  },
+  {
+   "en": "FC Rodina-2 Moscow",
+   "ru": "Родина-2",
+   "qid": "Q113412230",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Rodina-M Moscow",
+   "ru": "Родина-М",
+   "qid": "Q113412232",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Rosich",
+   "ru": "Росич",
+   "qid": "Q16692605",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "FC Rostov",
+   "ru": "Ростов",
+   "qid": "Q182930",
+   "country": "RU",
+   "wiki": 58
+  },
+  {
+   "en": "FC Rostov-2",
+   "ru": "Ростов-2",
+   "qid": "Q124708922",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Rotor Volgograd",
+   "ru": "Ротор",
+   "qid": "Q1059186",
+   "country": "RU",
+   "wiki": 36
+  },
+  {
+   "en": "FC Rotor-2 Volgograd",
+   "ru": "Ротор-2",
+   "qid": "Q4398663",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Rubin Yalta",
+   "ru": "Рубин",
+   "qid": "Q21491024",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Ryazan",
+   "ru": "Рязань",
+   "qid": "Q951435",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Ryazan",
+   "ru": "Рязань",
+   "qid": "Q1989296",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Sakhalinets",
+   "ru": "Сахалинец",
+   "qid": "Q112499341",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Salyut Belgorod",
+   "ru": "Салют",
+   "qid": "Q1389074",
+   "country": "RU",
+   "wiki": 14
+  },
+  {
+   "en": "FC Salyut Saratov",
+   "ru": "Салют",
+   "qid": "Q4406246",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Saturn-1991 Saint Petersburg",
+   "ru": "Сатурн-1991",
+   "qid": "Q4409068",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Saturn-2 Moscow Region",
+   "ru": "Сатурн-2",
+   "qid": "Q779049",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Serp i Molot Moscow",
+   "ru": "Металлург",
+   "qid": "Q1990209",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC Servis-Kholod-Smena Moscow",
+   "ru": "Смена (футбольный клуб, Москва)",
+   "qid": "Q4424300",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Shakhta Raspadskaya Mezhdurechensk",
+   "ru": "Распадская (футбольный клуб)",
+   "qid": "Q4390221",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Shakhter (Peshelan)",
+   "ru": "Шахтёр",
+   "qid": "Q21367414",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "FC Shakhter Karagandy",
+   "ru": "Шахтер",
+   "qid": "Q740666",
+   "country": "KZ",
+   "wiki": 40
+  },
+  {
+   "en": "FC Shakhtyor Prokopyevsk",
+   "ru": "Шахтёр",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_shahter_prokopevsk.jpg",
+   "qid": "Q4521460",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Sheksna Cherepovets",
+   "ru": "Череповец",
+   "qid": "Q4522529",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Shinnik Yaroslavl",
+   "ru": "Шинник",
+   "qid": "Q43477",
+   "country": "RU",
+   "wiki": 34
+  },
+  {
+   "en": "FC Shumbrat Saransk",
+   "ru": "Шумбрат (футбольный клуб)",
+   "qid": "Q138771038",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Sibir",
+   "ru": "ФК Сибирь",
+   "qid": "Q64581926",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC SKA Rostov-on-Don",
+   "ru": "СКА",
+   "qid": "Q305285",
+   "country": "RU",
+   "wiki": 26
+  },
+  {
+   "en": "FC SKA-Energiya Khabarovsk",
+   "ru": "СКА-Хабаровск",
+   "qid": "Q927084",
+   "country": "RU",
+   "wiki": 26
+  },
+  {
+   "en": "FC SKA-Khabarovsk-2",
+   "ru": "СКА-Хабаровск-2",
+   "qid": "Q107920063",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC SKChF Sevastopol",
+   "ru": "Севастополь",
+   "qid": "Q17577095",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC Smolensk",
+   "ru": "Смоленск (футбольный клуб, 2018)",
+   "qid": "Q64785308",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Sochi-2",
+   "ru": "Сочи-2",
+   "qid": "Q133828721",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Sokol Saratov",
+   "ru": "Сокол",
+   "qid": "Q1635367",
+   "country": "RU",
+   "wiki": 19
+  },
+  {
+   "en": "FC Sokol Seltso",
+   "ru": "Сокол (футбольный клуб, Сельцо)",
+   "qid": "Q131827962",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Spartak Kostroma",
+   "ru": "Спартак",
+   "qid": "Q1827860",
+   "country": "RU",
+   "wiki": 12
+  },
+  {
+   "en": "FC Spartak Shchyolkovo",
+   "ru": "Спартак",
+   "qid": "Q4430735",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Spartak Tambov",
+   "ru": "Спартак (футбольный клуб, Тамбов, 2022)",
+   "qid": "Q113025712",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "FC Spartak Tuymazy",
+   "ru": "Спартак (футбольный клуб, Туймазы)",
+   "qid": "Q107586538",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Spartak Yoshkar-Ola",
+   "ru": "УОР-СШОР",
+   "qid": "Q2389698",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Spartak-2 Moscow",
+   "ru": "Спартак-2",
+   "qid": "Q4430691",
+   "country": "RU",
+   "wiki": 12
+  },
+  {
+   "en": "FC Spartak-Peresvet Bryansk",
+   "ru": "Спартак-Пересвет",
+   "qid": "Q4430696",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Spartak-UGP Anapa",
+   "ru": "Спартак-УГП",
+   "qid": "Q5425167",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Sportakademklub Moscow",
+   "ru": "Спортакадемклуб",
+   "qid": "Q1688897",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC StavropolAgroSoyuz",
+   "ru": "СтавропольАгроСоюз",
+   "qid": "Q113995522",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Strogino Moscow",
+   "ru": "Строгино (футбольный клуб)",
+   "qid": "Q14441012",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Stroitel Kamensk-Shakhtinsky",
+   "ru": "Строитель",
+   "qid": "Q124881671",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Sunkar",
+   "ru": "Сұңқар ФК",
+   "qid": "Q736986",
+   "country": "KZ",
+   "wiki": 10
+  },
+  {
+   "en": "FC Svetogorets",
+   "ru": "Светогорец",
+   "qid": "Q4410532",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Syzran-2003",
+   "ru": "Сызрань-2003",
+   "qid": "Q2812549",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Taraz",
+   "ru": "Тараз ФК",
+   "qid": "Q1042829",
+   "country": "KZ",
+   "wiki": 31
+  },
+  {
+   "en": "FC Tekstilshchik Ivanovo",
+   "ru": "Текстильщик",
+   "qid": "Q2631158",
+   "country": "RU",
+   "wiki": 14
+  },
+  {
+   "en": "FC Tekstilshchik Kamyshin",
+   "ru": "Текстильщик",
+   "qid": "Q2528035",
+   "country": "RU",
+   "wiki": 13
+  },
+  {
+   "en": "FC Tobol",
+   "ru": "Тобыл ФК",
+   "qid": "Q477814",
+   "country": "KZ",
+   "wiki": 40
+  },
+  {
+   "en": "FC Tobol Kurgan",
+   "ru": "Тобол",
+   "qid": "Q4459121",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Tobol Tobolsk",
+   "ru": "Тобол",
+   "qid": "Q4459119",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Tom Tomsk",
+   "ru": "Томь",
+   "qid": "Q329510",
+   "country": "RU",
+   "wiki": 38
+  },
+  {
+   "en": "FC Tom-2 Tomsk",
+   "ru": "Томь-2",
+   "qid": "Q18128755",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Torpedo Armavir",
+   "ru": "Торпедо",
+   "qid": "Q4461295",
+   "country": "RU",
+   "wiki": 14
+  },
+  {
+   "en": "FC Torpedo Miass",
+   "ru": "Торпедо",
+   "qid": "Q1980498",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "FC Torpedo Moscow",
+   "ru": "Торпедо",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/FC_Torpedo_Moscow_Logotype_2023.png",
+   "qid": "Q324338",
+   "country": "RU",
+   "wiki": 45
+  },
+  {
+   "en": "FC Torpedo Rubtsovsk",
+   "ru": "Торпедо",
+   "qid": "Q4461303",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Torpedo-2",
+   "ru": "Торпедо-2 (футбольный клуб)",
+   "qid": "Q9360219",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Tsement Mikhaylovka",
+   "ru": "Цемент",
+   "qid": "Q4503858",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC TSK Simferopol",
+   "ru": "ТСК",
+   "qid": "Q17504849",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Tuapse",
+   "ru": "Туапсе (футбольный клуб)",
+   "qid": "Q98079035",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Turan",
+   "ru": "Арыс ФК",
+   "qid": "Q12530053",
+   "country": "KZ",
+   "wiki": 14
+  },
+  {
+   "en": "FC Tver",
+   "ru": "Тверь (футбольный клуб)",
+   "qid": "Q91010391",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Ufa",
+   "ru": "Уфа",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/FC_Ufa_logo.svg",
+   "qid": "Q2137561",
+   "country": "RU",
+   "wiki": 42
+  },
+  {
+   "en": "FC Ulytau",
+   "ru": "Ұлытау ФК",
+   "qid": "Q1046326",
+   "country": "KZ",
+   "wiki": 9
+  },
+  {
+   "en": "FC Ural Yekaterinburg",
+   "ru": "Урал",
+   "qid": "Q889348",
+   "country": "RU",
+   "wiki": 47
+  },
+  {
+   "en": "FC Ural-2 Yekaterinburg",
+   "ru": "Урал-2 (футбольный клуб)",
+   "qid": "Q34079867",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Veles Moscow",
+   "ru": "Велес",
+   "qid": "Q30891083",
+   "country": "RU",
+   "wiki": 9
+  },
+  {
+   "en": "FC Vidnoye",
+   "ru": "Видное (футбольный клуб)",
+   "qid": "Q4110666",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Vityaz Podolsk",
+   "ru": "Витязь",
+   "qid": "Q1833697",
+   "country": "RU",
+   "wiki": 13
+  },
+  {
+   "en": "FC Volga Ulyanovsk",
+   "ru": "Волга",
+   "qid": "Q2631577",
+   "country": "RU",
+   "wiki": 13
+  },
+  {
+   "en": "FC Volga-d Ulyanovsk",
+   "ru": "Энергия (футбольный клуб, Ульяновск)",
+   "qid": "Q4122878",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Volgar Astrakhan",
+   "ru": "Волгарь",
+   "qid": "Q2299795",
+   "country": "RU",
+   "wiki": 21
+  },
+  {
+   "en": "FC Volgograd",
+   "ru": "Волгоград",
+   "qid": "Q4122941",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Volna Nizhny Novgorod Oblast",
+   "ru": "Волна (футбольный клуб, Нижегородская область)",
+   "qid": "Q97577579",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Volochanin-Ratmir Vyshny Volochyok",
+   "ru": "Волочанин-Ратмир",
+   "qid": "Q4124064",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Vostok",
+   "ru": "Восток ФК",
+   "qid": "Q1093688",
+   "country": "KZ",
+   "wiki": 21
+  },
+  {
+   "en": "FC Yadro Saint-Petersburg",
+   "ru": "Ядро (футбольный клуб)",
+   "qid": "Q112129174",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Yelets",
+   "ru": "Елец",
+   "qid": "Q4174740",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Yelimay",
+   "ru": "Спартак",
+   "qid": "Q933068",
+   "country": "KZ",
+   "wiki": 17
+  },
+  {
+   "en": "FC Yenisey Krasnoyarsk",
+   "ru": "Енисей",
+   "qid": "Q546034",
+   "country": "RU",
+   "wiki": 30
+  },
+  {
+   "en": "FC Yenisey-2 Krasnoyarsk",
+   "ru": "Енисей-2",
+   "qid": "Q107723341",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "FC Yessentuki",
+   "ru": "Ессентуки (футбольный клуб)",
+   "qid": "Q98079036",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FC Yevpatoria",
+   "ru": "Евпатория",
+   "qid": "Q21485568",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Zarya Leninsk-Kuznetsky",
+   "ru": "Заря",
+   "qid": "Q1974830",
+   "country": "RU",
+   "wiki": 8
+  },
+  {
+   "en": "FC Zarya Lugansk (2023)",
+   "ru": "Заря (футбольный клуб, Луганск, 2023)",
+   "qid": "Q138763983",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Zelenograd",
+   "ru": "Зеленоград (футбольный клуб)",
+   "qid": "Q4190347",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "FC Zenit Penza",
+   "ru": "Зенит",
+   "qid": "Q601219",
+   "country": "RU",
+   "wiki": 10
+  },
+  {
+   "en": "FC Zenit Saint Petersburg",
+   "ru": "Зенит",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/FC_Zenit_1_star_2015_logo.svg",
+   "qid": "Q29108",
+   "country": "RU",
+   "wiki": 78
+  },
+  {
+   "en": "FC Zenit-Izhevsk Izhevsk",
+   "ru": "Зенит-Ижевск",
+   "qid": "Q2917463",
+   "country": "RU",
+   "wiki": 12
+  },
+  {
+   "en": "FC Zhas Kyran",
+   "ru": "Жас Қыран",
+   "qid": "Q117224541",
+   "country": "KZ",
+   "wiki": 2
+  },
+  {
+   "en": "FC Zhemchuzhina-Sochi",
+   "ru": "Жемчужина-Сочи",
+   "qid": "Q1262908",
+   "country": "RU",
+   "wiki": 19
+  },
+  {
+   "en": "FC Zhenis",
+   "ru": "Астана ФК",
+   "qid": "Q753004",
+   "country": "KZ",
+   "wiki": 28
+  },
+  {
+   "en": "FC Zhetisay",
+   "ru": "Жетісай (футбол клубы)",
+   "qid": "Q117316141",
+   "country": "KZ",
+   "wiki": 4
+  },
+  {
+   "en": "FC Zhetysu",
+   "ru": "Жетісу ФК",
+   "qid": "Q546557",
+   "country": "KZ",
+   "wiki": 27
+  },
+  {
+   "en": "FC Znamya Noginsk",
+   "ru": "Знамя",
+   "qid": "Q4192898",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "FC Znamya Truda",
+   "ru": "Знамя Труда",
+   "qid": "Q2619299",
+   "country": "RU",
+   "wiki": 13
+  },
+  {
+   "en": "FC Zorky Krasnogorsk",
+   "ru": "Зоркий (футбольный клуб)",
+   "qid": "Q4194016",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "FC Zvezda Serpukhov",
+   "ru": "Звезда",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Vector_coat_of_arms_Serpukhov.svg",
+   "qid": "Q4189389",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "FK ADK",
+   "ru": "АДК",
+   "qid": "Q15965991",
+   "country": "KZ",
+   "wiki": 3
+  },
+  {
+   "en": "FK Birobidzhan",
+   "ru": "Биробиджан",
+   "qid": "Q16537167",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "FK Spartak Alma-Ata",
+   "ru": "Спартак",
+   "qid": "Q16699988",
+   "country": "KZ",
+   "wiki": 2
+  },
+  {
+   "en": "Igilik",
+   "ru": "Игілік (футбол клубы)",
+   "qid": "Q109650116",
+   "country": "KZ",
+   "wiki": 3
+  },
+  {
+   "en": "Jiger Shymkent",
+   "ru": "Жігер ФК",
+   "qid": "Q12545549",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "Kaspii Aqtau",
+   "ru": "Каспий ФК",
+   "qid": "Q1735177",
+   "country": "KZ",
+   "wiki": 17
+  },
+  {
+   "en": "Kazakhstan men's national football team",
+   "ru": "Қазақстан Ұлттық футбол құрамасы",
+   "qid": "Q183468",
+   "country": "KZ",
+   "wiki": 62
+  },
+  {
+   "en": "Keden",
+   "ru": "Кеден ФК",
+   "qid": "Q12548543",
+   "country": "KZ",
+   "wiki": 1
+  },
+  {
+   "en": "Kooperator-Vichuga",
+   "ru": "Кооператор (футбольный клуб)",
+   "qid": "Q4232151",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "Maccabi Moscow",
+   "ru": "Маккаби",
+   "qid": "Q4275738",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "Mordovochka",
+   "ru": "Мордовочка",
+   "qid": "Q4302530",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "Narzan Kislovodsk",
+   "ru": "Нарзан",
+   "qid": "Q4313144",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "Nyava",
+   "ru": "Нева",
+   "qid": "Q115254559",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "PFC CSKA Moscow",
+   "ru": "ЦСКА",
+   "qid": "Q176371",
+   "country": "RU",
+   "wiki": 73
+  },
+  {
+   "en": "PFC Kuban Krasnodar",
+   "ru": "Кубань",
+   "qid": "Q55072718",
+   "country": "RU",
+   "wiki": 15
+  },
+  {
+   "en": "PFC Sochi",
+   "ru": "Сочи",
+   "qid": "Q54834034",
+   "country": "RU",
+   "wiki": 34
+  },
+  {
+   "en": "PFC Spartak Nalchik",
+   "ru": "Спартак-Нальчик",
+   "qid": "Q693951",
+   "country": "RU",
+   "wiki": 31
+  },
+  {
+   "en": "Prialit",
+   "ru": "Приалит",
+   "qid": "Q25394809",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "Qiziltash",
+   "ru": "Кызылташ",
+   "qid": "Q48941857",
+   "country": "RU",
+   "wiki": 4
+  },
+  {
+   "en": "Rodina Media",
+   "ru": "Родина Медиа",
+   "qid": "Q121111513",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "Rubin Kazan",
+   "ru": "Рубин",
+   "qid": "Q170040",
+   "country": "RU",
+   "wiki": 67
+  },
+  {
+   "en": "Rubin Kazan",
+   "ru": "Рубин (женский футбольный клуб)",
+   "qid": "Q105810506",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "Russia men's national football team",
+   "ru": "сборная России по футболу",
+   "qid": "Q726080",
+   "country": "RU",
+   "wiki": 85
+  },
+  {
+   "en": "SKIF Ordabasy Shymkent",
+   "ru": "Скиф-ордабасы",
+   "qid": "Q750533",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "Spartak Moscow",
+   "ru": "Спартак",
+   "qid": "Q29112",
+   "country": "RU",
+   "wiki": 67
+  },
+  {
+   "en": "Torpedo Moscow",
+   "ru": "Торпедо",
+   "qid": "Q21644694",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "Torpedo Olleart FC",
+   "ru": "Торпедо",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Torpedo_Vladimir.svg",
+   "qid": "Q1985954",
+   "country": "RU",
+   "wiki": 14
+  },
+  {
+   "en": "Ulytau",
+   "ru": "Ұлытау-2022",
+   "qid": "Q117244714",
+   "country": "KZ",
+   "wiki": 5
+  },
+  {
+   "en": "Vanguard",
+   "ru": "Авангард",
+   "qid": "Q16495844",
+   "country": "RU",
+   "wiki": 3
+  },
+  {
+   "en": "Volkhov",
+   "ru": "Волхов",
+   "qid": "Q16631587",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "WFC Chertanovo",
+   "ru": "Чертаново",
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_chertanovo.jpg",
+   "qid": "Q4403073",
+   "country": "RU",
+   "wiki": 6
+  },
+  {
+   "en": "WFC Lokomotiv Moscow",
+   "ru": "Локомотив (женский футбольный клуб, Москва)",
+   "qid": "Q52693354",
+   "country": "RU",
+   "wiki": 9
+  },
+  {
+   "en": "WFC Spartak Moscow",
+   "ru": "ЖФК Спартак Москва",
+   "qid": "Q4430711",
+   "country": "RU",
+   "wiki": 7
+  },
+  {
+   "en": "WFC Spartak-2 Moscow",
+   "ru": "Спартак-2",
+   "qid": "Q97205951",
+   "country": "RU",
+   "wiki": 1
+  },
+  {
+   "en": "Zenit",
+   "ru": "Зенит",
+   "qid": "Q65156124",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "ZFK Dynamo Moscow",
+   "ru": "Динамо Москва (женский футбольный клуб)",
+   "qid": "Q109881760",
+   "country": "RU",
+   "wiki": 5
+  },
+  {
+   "en": "ZFK Zenit Saint Petersburg",
+   "ru": "Зенит (женский футбольный клуб, Санкт-Петербург)",
+   "qid": "Q83383323",
+   "country": "RU",
+   "wiki": 9
+  },
+  {
+   "en": "Zhemchuzhina 2",
+   "ru": "Жемчужина-2",
+   "qid": "Q4179271",
+   "country": "RU",
+   "wiki": 2
+  },
+  {
+   "en": "Zvezda",
+   "ru": "Звезда",
+   "qid": "Q16653638",
+   "country": "RU",
+   "wiki": 4
+  }
+ ]
+}

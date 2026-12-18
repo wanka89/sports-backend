@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.collect import persist, persist_standings
 from app.config import get_settings
-from app.core import models
+from app.core import club_lang, models
 from app.core.leagues import CATALOG
 from app.core.sources import assignment, championat, espn, matchtv, premierleague, sportsru
 from app.core.sources.base import Source, SourceBlockedError
@@ -183,6 +183,10 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
             if not games and not tables:
                 continue
             await _collect_one(session, source, day, games, tables, summary, scope)
+
+        # stage 20b: language/logo enrichment — runs on every pass, idempotent,
+        # so clubs from earlier passes catch up too (cheap: dict lookups).
+        summary["clubs_enriched"] = club_lang.enrich_clubs(session)
     finally:
         session.close()
 

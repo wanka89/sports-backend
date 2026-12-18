@@ -1,0 +1,1179 @@
+{
+ "source": "Wikidata (www.wikidata.org): class Q4498974 ice hockey club, ru/en labels + P154 logo images, snapshot 2026-12",
+ "license": "Wikidata data CC0; logos via Wikimedia Commons (individual files vary — Commons terms apply)",
+ "countries": [
+  "Belarus",
+  "Kazakhstan",
+  "Russia"
+ ],
+ "clubs": [
+  {
+   "en": "7.62 (ice hockey)",
+   "ru": "МСМО 7.62",
+   "qid": "Q102192036",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "Admiral Vladivostok",
+   "ru": "Адмирал",
+   "qid": "Q12258529",
+   "country": "Russia",
+   "wiki": 24
+  },
+  {
+   "en": "Agidel Ufa",
+   "ru": "Агидель (хоккейный клуб)",
+   "qid": "Q4056916",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Aisulu Almaty",
+   "ru": "Айсулу",
+   "qid": "Q410219",
+   "country": "Kazakhstan",
+   "wiki": 6
+  },
+  {
+   "en": "Ak Bars Kazan",
+   "ru": "Ак Барс",
+   "qid": "Q413568",
+   "country": "Russia",
+   "wiki": 32,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/RIAN%20archive%20386859%20KHL%20finals%20-%20Ak%20Bars%20vs.%20Lokomotiv%20Yaroslavl%201-0.jpg"
+  },
+  {
+   "en": "Akademija Michajłowa",
+   "ru": "Академия Михайлова",
+   "qid": "Q97343644",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "AKM Toula",
+   "ru": "АКМ",
+   "qid": "Q107337429",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "Amur Khabarovsk",
+   "ru": "Амур",
+   "qid": "Q481725",
+   "country": "Russia",
+   "wiki": 24
+  },
+  {
+   "en": "Ariada-Akpars Volzhsk",
+   "ru": "Ариада-Акпарс",
+   "qid": "Q660860",
+   "country": "Russia",
+   "wiki": 10
+  },
+  {
+   "en": "Arlan Kokshetau",
+   "ru": "Арлан",
+   "qid": "Q1126241",
+   "country": "Kazakhstan",
+   "wiki": 8
+  },
+  {
+   "en": "Arystan Temirtau",
+   "ru": "Арыстан",
+   "qid": "Q1140348",
+   "country": "Kazakhstan",
+   "wiki": 9
+  },
+  {
+   "en": "Atlant Moscow Oblast",
+   "ru": "Атлант",
+   "qid": "Q665729",
+   "country": "Russia",
+   "wiki": 18
+  },
+  {
+   "en": "Atlanty Mytishchi",
+   "ru": "Атланты (хоккейный клуб)",
+   "qid": "Q4072142",
+   "country": "Russia",
+   "wiki": 2
+  },
+  {
+   "en": "Avangard Omsk",
+   "ru": "Авангард",
+   "qid": "Q787888",
+   "country": "Russia",
+   "wiki": 32
+  },
+  {
+   "en": "Avtomobilist Karaganda",
+   "ru": "Автомобилист (хоккейный клуб, Караганда)",
+   "qid": "Q791808",
+   "country": "Kazakhstan",
+   "wiki": 3
+  },
+  {
+   "en": "Avtomobilist Yekaterinburg",
+   "ru": "Автомобилист",
+   "qid": "Q639095",
+   "country": "Russia",
+   "wiki": 26
+  },
+  {
+   "en": "Barys Astana",
+   "ru": "Барыс",
+   "qid": "Q809683",
+   "country": "Kazakhstan",
+   "wiki": 30,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Barys%20Astana%20vs%20SKA%20Saint%20Petersburg%202012-08-12.jpg"
+  },
+  {
+   "en": "Beibarys Atyrau",
+   "ru": "Бейбарыс",
+   "qid": "Q1563804",
+   "country": "Kazakhstan",
+   "wiki": 11
+  },
+  {
+   "en": "Belye Medvedi",
+   "ru": "Белые Медведи",
+   "qid": "Q4083006",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Belye Medveditsy",
+   "ru": "Белые Медведицы",
+   "qid": "Q4480663",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Berkut Karagandy",
+   "ru": "Беркут",
+   "qid": "Q15928615",
+   "country": "Kazakhstan",
+   "wiki": 2
+  },
+  {
+   "en": "Biryusa Krasnoyarsk",
+   "ru": "Бирюса",
+   "qid": "Q4087184",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Buran Voronezh",
+   "ru": "Буран",
+   "qid": "Q1563819",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "CSK VVS Samara",
+   "ru": "ЦСК ВВС",
+   "qid": "Q136438",
+   "country": "Russia",
+   "wiki": 9
+  },
+  {
+   "en": "Dinamo Krasnogorsk",
+   "ru": "Динамо Красногорск",
+   "qid": "Q123689631",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "Dinamo-576",
+   "ru": "Динамо-576",
+   "qid": "Q125184626",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "Dinamo-Energiya Yekaterinburg",
+   "ru": "Динамо-Энергия",
+   "qid": "Q847494",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "Dinamo-Raubichi Minsk",
+   "ru": "Динамо-Раубичи",
+   "qid": "Q20987528",
+   "country": "Belarus",
+   "wiki": 4
+  },
+  {
+   "en": "Dinamo-Stroitel Yekaterinburg",
+   "ru": "Динамо",
+   "qid": "Q10567405",
+   "country": "Russia",
+   "wiki": 3,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%A1%D0%9A%20%22%D0%94%D0%B8%D0%BD%D0%B0%D0%BC%D0%BE%22.JPG"
+  },
+  {
+   "en": "Dizel Penza",
+   "ru": "Дизель",
+   "qid": "Q204519",
+   "country": "Russia",
+   "wiki": 9,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%9B%D0%BE%D0%B3%D0%BE-%D0%94%D0%B8%D0%B7%D0%B5%D0%BB%D1%8C.png"
+  },
+  {
+   "en": "Dynamo Balashikha",
+   "ru": "Динамо (хоккейный клуб, Балашиха)",
+   "qid": "Q1563823",
+   "country": "Russia",
+   "wiki": 8,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%9E%D0%A5%D0%9A%20%D0%94%D0%B8%D0%BD%D0%B0%D0%BC%D0%BE%20%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0.png"
+  },
+  {
+   "en": "Dynamo Saint Petersburg",
+   "ru": "Динамо Санкт-Петербург",
+   "qid": "Q127687720",
+   "country": "Russia",
+   "wiki": 0
+  },
+  {
+   "en": "Dynamo-Altay",
+   "ru": "ХК «Динамо-Алтай»",
+   "qid": "Q132861891",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "Dynamo-Altay Barnaul",
+   "ru": "Динамо-Алтай (хоккейный клуб)",
+   "qid": "Q433874",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "Energija Kemerovo",
+   "ru": "Энергия (хоккейный клуб, Кемерово)",
+   "qid": "Q1341525",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Ertis Pavlodar",
+   "ru": "Иртыш",
+   "qid": "Q1563827",
+   "country": "Kazakhstan",
+   "wiki": 10
+  },
+  {
+   "en": "Gazprom-OGU Orenburg",
+   "ru": "Белые Тигры",
+   "qid": "Q1495329",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "Golden Amur",
+   "ru": "Голден Амур",
+   "qid": "Q1534826",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "Gornyak Rudny",
+   "ru": "Горняк",
+   "qid": "Q672328",
+   "country": "Kazakhstan",
+   "wiki": 8
+  },
+  {
+   "en": "HC Almaty",
+   "ru": "Алматы (хоккейный клуб)",
+   "qid": "Q1538607",
+   "country": "Kazakhstan",
+   "wiki": 10
+  },
+  {
+   "en": "HC Astana",
+   "ru": "Астана",
+   "qid": "Q369037",
+   "country": "Kazakhstan",
+   "wiki": 8
+  },
+  {
+   "en": "HC Babrujsk",
+   "ru": "Бобруйск",
+   "qid": "Q67628552",
+   "country": "Belarus",
+   "wiki": 2
+  },
+  {
+   "en": "HC Belgorod",
+   "ru": "Белгород",
+   "qid": "Q1319992",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "HC Bryansk",
+   "ru": "Брянск (хоккейный клуб)",
+   "qid": "Q3124877",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "HC Chelny",
+   "ru": "Челны",
+   "qid": "Q2406877",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "HC CSKA Moscow",
+   "ru": "ЦСКА",
+   "qid": "Q752418",
+   "country": "Russia",
+   "wiki": 35,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%9B%D0%BE%D0%B3%D0%BE%D1%82%D0%B8%D0%BF%20%D0%A5%D0%9A%20%D0%A6%D0%A1%D0%9A%D0%90.svg"
+  },
+  {
+   "en": "HC CSKA Moscow",
+   "ru": "ХК ЦСКА",
+   "qid": "Q1563987",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "HC Dinamo Minsk",
+   "ru": "Динамо",
+   "qid": "Q862266",
+   "country": "Belarus",
+   "wiki": 33,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Dinamo2b%201.jpg"
+  },
+  {
+   "en": "HC Dinamo Saint Petersburg",
+   "ru": "Динамо",
+   "qid": "Q1269088",
+   "country": "Russia",
+   "wiki": 11,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/HC%20Dynamo%20Saint%20Petersburg.jpg"
+  },
+  {
+   "en": "HC Dmitrov",
+   "ru": "Дмитров",
+   "qid": "Q649441",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "HC Donchanka",
+   "ru": "Дончанка (хоккейный клуб)",
+   "qid": "Q2100473",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "HC Gornyak Uchaly",
+   "ru": "Горняк",
+   "qid": "Q21638174",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "HC Kazakhmys",
+   "ru": "Казахмыс",
+   "qid": "Q969974",
+   "country": "Kazakhstan",
+   "wiki": 9
+  },
+  {
+   "en": "HC Kazzinc-Torpedo-2",
+   "ru": "Алтай-Торпедо (хоккейный клуб)",
+   "qid": "Q5629139",
+   "country": "Kazakhstan",
+   "wiki": 3
+  },
+  {
+   "en": "HC Kuban",
+   "ru": "Кубань",
+   "qid": "Q1555741",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "HC Lada Togliatti",
+   "ru": "Лада",
+   "qid": "Q1349",
+   "country": "Russia",
+   "wiki": 24
+  },
+  {
+   "en": "HC Lipetsk",
+   "ru": "Липецк",
+   "qid": "Q1563858",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "HC Loco",
+   "ru": "Локо (хоккейный клуб)",
+   "qid": "Q4265804",
+   "country": "Russia",
+   "wiki": 4,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Vladimir%20Putin%20at%20the%20opening%20ceremony%20of%20the%202019%20Sirius%20Junior%20Club%20World%20Cup%20%282019-08-23%29%208.jpg"
+  },
+  {
+   "en": "HC Mechel",
+   "ru": "Челмет",
+   "qid": "Q1563968",
+   "country": "Russia",
+   "wiki": 11
+  },
+  {
+   "en": "HC MVD",
+   "ru": "ХК МВД",
+   "qid": "Q716858",
+   "country": "Russia",
+   "wiki": 13
+  },
+  {
+   "en": "HC Neftekhimik Nizhnekamsk",
+   "ru": "Нефтехимик",
+   "qid": "Q1471247",
+   "country": "Russia",
+   "wiki": 25
+  },
+  {
+   "en": "HC Oktan Perm",
+   "ru": "Октан",
+   "qid": "Q3350107",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "HC Rostov",
+   "ru": "Ростов",
+   "qid": "Q16692706",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "HC Ryazan",
+   "ru": "Рязань",
+   "qid": "Q964358",
+   "country": "Russia",
+   "wiki": 10
+  },
+  {
+   "en": "HC Rys",
+   "ru": "Рысь (хоккейный клуб)",
+   "qid": "Q1563918",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "HC Sarov",
+   "ru": "Саров (хоккейный клуб)",
+   "qid": "Q1563931",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "HC Shakhtyor Prokopyevsk",
+   "ru": "Шахтёр (хоккейный клуб, Прокопьевск)",
+   "qid": "Q2947744",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "HC Shakhtyor Soligorsk",
+   "ru": "Шахтёр",
+   "qid": "Q36896",
+   "country": "Belarus",
+   "wiki": 13
+  },
+  {
+   "en": "HC Sibir Novosibirsk",
+   "ru": "Сибирь",
+   "qid": "Q638890",
+   "country": "Russia",
+   "wiki": 27,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%A1%D0%B8%D0%B1%D0%B8%D1%80%D1%8C-%D0%90%D1%80%D0%B5%D0%BD%D0%B0.jpg"
+  },
+  {
+   "en": "HC Spartak St. Petersburg",
+   "ru": "Спартак",
+   "qid": "Q1357653",
+   "country": "Russia",
+   "wiki": 6,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/HC%20Spartak%20Moscow%20Logo.svg"
+  },
+  {
+   "en": "HC Tambov",
+   "ru": "Тамбов",
+   "qid": "Q957199",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "HC Temirtau",
+   "ru": "Темиртау (хоккейный клуб)",
+   "qid": "Q30916278",
+   "country": "Kazakhstan",
+   "wiki": 4
+  },
+  {
+   "en": "HC Vityaz Podolsk",
+   "ru": "Витязь",
+   "qid": "Q1240218",
+   "country": "Russia",
+   "wiki": 23
+  },
+  {
+   "en": "HC Yugra",
+   "ru": "Югра",
+   "qid": "Q1460310",
+   "country": "Russia",
+   "wiki": 21
+  },
+  {
+   "en": "HC Zelenograd",
+   "ru": "Зеленоград (хоккейный клуб)",
+   "qid": "Q3124893",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "HK Brest",
+   "ru": "Брест",
+   "qid": "Q36884",
+   "country": "Belarus",
+   "wiki": 11
+  },
+  {
+   "en": "HK Dynamo Moskowskaja Oblast",
+   "ru": "Динамо",
+   "qid": "Q65177685",
+   "country": "Russia",
+   "wiki": 2,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%A5%D0%9A%20%D0%94%D0%B8%D0%BD%D0%B0%D0%BC%D0%BE%20%D0%9C%D0%9E.png"
+  },
+  {
+   "en": "HK Lida",
+   "ru": "Лида",
+   "qid": "Q36818",
+   "country": "Belarus",
+   "wiki": 9
+  },
+  {
+   "en": "HK Lokomotiv Moscow",
+   "ru": "Локомотив",
+   "qid": "Q847463",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "HK Neman Grodno",
+   "ru": "Неман",
+   "qid": "Q36892",
+   "country": "Belarus",
+   "wiki": 14
+  },
+  {
+   "en": "HK Norilsk",
+   "ru": "Норильск (хоккейный клуб)",
+   "qid": "Q124713218",
+   "country": "Russia",
+   "wiki": 5
+  },
+  {
+   "en": "HK Polyot",
+   "ru": "Полёт (хоккейный клуб)",
+   "qid": "Q111437246",
+   "country": "Russia",
+   "wiki": 0
+  },
+  {
+   "en": "HK Vitebsk",
+   "ru": "Витебск",
+   "qid": "Q36888",
+   "country": "Belarus",
+   "wiki": 11
+  },
+  {
+   "en": "Junior Kurgan",
+   "ru": "Юниор (хоккейный клуб, Курган)",
+   "qid": "Q4534563",
+   "country": "Russia",
+   "wiki": 2
+  },
+  {
+   "en": "Kapitan Stupino",
+   "ru": "Капитан",
+   "qid": "Q927903",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "Kazzinc-Torpedo",
+   "ru": "Казцинк-Торпедо",
+   "qid": "Q1735516",
+   "country": "Kazakhstan",
+   "wiki": 14
+  },
+  {
+   "en": "Kedr Novouralsk",
+   "ru": "Кедр",
+   "qid": "Q1654343",
+   "country": "Russia",
+   "wiki": 5
+  },
+  {
+   "en": "Keramin Minsk",
+   "ru": "Керамин",
+   "qid": "Q681433",
+   "country": "Belarus",
+   "wiki": 12
+  },
+  {
+   "en": "Khimik Novopolotsk",
+   "ru": "Химик-СКА",
+   "qid": "Q36894",
+   "country": "Belarus",
+   "wiki": 11,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%9B%D0%BE%D0%B3%D0%BE%D1%82%D0%B8%D0%BF%20%D0%A5%D0%B8%D0%BC%D0%B8%D0%BA.png"
+  },
+  {
+   "en": "Khimik Voskresensk",
+   "ru": "Химик",
+   "qid": "Q1073149",
+   "country": "Russia",
+   "wiki": 16
+  },
+  {
+   "en": "Khimik Voskresensk",
+   "ru": "Химик (женский хоккейный клуб)",
+   "qid": "Q1251143",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Khimvolokno Mogilev",
+   "ru": "Могилёв",
+   "qid": "Q36890",
+   "country": "Belarus",
+   "wiki": 11
+  },
+  {
+   "en": "Konovalenko Sports Palace",
+   "ru": "Дворец спорта имени В. С. Коноваленко",
+   "qid": "Q6429671",
+   "country": "Russia",
+   "wiki": 2
+  },
+  {
+   "en": "Krasnaya Armiya",
+   "ru": "Красная Армия (хоккейный клуб)",
+   "qid": "Q4237895",
+   "country": "Russia",
+   "wiki": 4,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/RedArmyHockey.png"
+  },
+  {
+   "en": "Krasnaya Mashina-Yunior",
+   "ru": "Красная Машина-Юниор",
+   "qid": "Q138701477",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "Kristall",
+   "ru": "Кристалл",
+   "qid": "Q4241222",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "Kristall Berdsk",
+   "ru": "Кристалл (хоккейный клуб, Бердск)",
+   "qid": "Q3199762",
+   "country": "Russia",
+   "wiki": 5
+  },
+  {
+   "en": "Kristall Elektrostal",
+   "ru": "Кристалл",
+   "qid": "Q1265635",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "Kristall Saratov",
+   "ru": "Кристалл",
+   "qid": "Q1508273",
+   "country": "Russia",
+   "wiki": 10
+  },
+  {
+   "en": "Kulager Petropavl",
+   "ru": "Кулагер (хоккейный клуб)",
+   "qid": "Q20725517",
+   "country": "Kazakhstan",
+   "wiki": 5
+  },
+  {
+   "en": "Kuznetskie Medvedi",
+   "ru": "Кузнецкие Медведи",
+   "qid": "Q4244871",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Lokomotiv Yaroslavl",
+   "ru": "Локомотив ВХЛ",
+   "qid": "Q2377257",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Mamonty Yugry",
+   "ru": "Мамонты Югры",
+   "qid": "Q4280040",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "MCH MVD",
+   "ru": "ХК МВД",
+   "qid": "Q4494250",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Metallurg Cherepovets",
+   "ru": "Металлург",
+   "qid": "Q134700967",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "Metallurg Magnitogorsk",
+   "ru": "Металлург",
+   "qid": "Q853056",
+   "country": "Russia",
+   "wiki": 31,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%9C%D0%B5%D1%82%D0%B0%D0%BB%D1%83%D1%80%D0%B3%20%D1%87%D0%B5%D0%BC%D0%BF%D0%B8%D0%BE%D0%BD%202014-05-07%2020-37.jpg"
+  },
+  {
+   "en": "Metallurg Mednogorsk",
+   "ru": "Южный Урал — Металлург",
+   "qid": "Q3307268",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Metallurg Novokuznetsk",
+   "ru": "Металлург",
+   "qid": "Q1422392",
+   "country": "Russia",
+   "wiki": 21
+  },
+  {
+   "en": "Metallurg Serov",
+   "ru": "Металлург-М",
+   "qid": "Q1581920",
+   "country": "Russia",
+   "wiki": 5
+  },
+  {
+   "en": "Metallurg Zhlobin",
+   "ru": "Металлург",
+   "qid": "Q36838",
+   "country": "Belarus",
+   "wiki": 12
+  },
+  {
+   "en": "Metrostroy",
+   "ru": "Метрострой",
+   "qid": "Q18404677",
+   "country": "Russia",
+   "wiki": 1
+  },
+  {
+   "en": "MHC Avto",
+   "ru": "Авто (хоккейный клуб)",
+   "qid": "Q4056148",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "MHC Bars",
+   "ru": "Барс (хоккейный клуб)",
+   "qid": "Q4078505",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "MHC Krylya Sovetov",
+   "ru": "Крылья Советов (молодёжный хоккейный клуб)",
+   "qid": "Q1162914",
+   "country": "Russia",
+   "wiki": 5
+  },
+  {
+   "en": "MHC Spartak",
+   "ru": "Спартак (молодёжный хоккейный клуб)",
+   "qid": "Q4430712",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Molot-Prikamye Perm",
+   "ru": "Молот-Прикамье",
+   "qid": "Q304687",
+   "country": "Russia",
+   "wiki": 10
+  },
+  {
+   "en": "Motor Barnaul",
+   "ru": "Мотор",
+   "qid": "Q1949784",
+   "country": "Russia",
+   "wiki": 5
+  },
+  {
+   "en": "Neftyanik Almetyevsk",
+   "ru": "Нефтяник",
+   "qid": "Q1974247",
+   "country": "Russia",
+   "wiki": 11
+  },
+  {
+   "en": "Neftyanik Leninogorsk",
+   "ru": "Нефтяник",
+   "qid": "Q1162262",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "Nomad",
+   "ru": "Номад",
+   "qid": "Q4866037",
+   "country": "Kazakhstan",
+   "wiki": 8
+  },
+  {
+   "en": "Olimpiya Kirovo-Chepetsk",
+   "ru": "Олимпия",
+   "qid": "Q1270662",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "PHC Krylya Sovetov",
+   "ru": "Крылья Советов",
+   "qid": "Q82534",
+   "country": "Russia",
+   "wiki": 14
+  },
+  {
+   "en": "Primorye Ussuriysk",
+   "ru": "Приморье (хоккейный клуб)",
+   "qid": "Q3403274",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Progress Glazov",
+   "ru": "Прогресс",
+   "qid": "Q1860136",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "PSK Sakhalin",
+   "ru": "Морские львы",
+   "qid": "Q17397224",
+   "country": "Russia",
+   "wiki": 11
+  },
+  {
+   "en": "Reaktor",
+   "ru": "Реактор (хоккейный клуб)",
+   "qid": "Q4391455",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Romazan Ice Sports Palace",
+   "ru": "Ледовый дворец спорта имени И. Х. Ромазана",
+   "qid": "Q4257193",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Rubin Tyumen",
+   "ru": "Рубин (хоккейный клуб)",
+   "qid": "Q2171668",
+   "country": "Russia",
+   "wiki": 10
+  },
+  {
+   "en": "Russian Penguins",
+   "ru": "Русские Пингвины",
+   "qid": "Q1303315",
+   "country": "Russia",
+   "wiki": 6
+  },
+  {
+   "en": "Salavat Yulaev Ufa",
+   "ru": "Салават Юлаев",
+   "qid": "Q1142030",
+   "country": "Russia",
+   "wiki": 32
+  },
+  {
+   "en": "Saryarqa Qarağandy",
+   "ru": "Сарыарка",
+   "qid": "Q1563937",
+   "country": "Kazakhstan",
+   "wiki": 14
+  },
+  {
+   "en": "Severstal Cherepovets",
+   "ru": "Северсталь",
+   "qid": "Q1422185",
+   "country": "Russia",
+   "wiki": 24
+  },
+  {
+   "en": "Shinnik Bobruisk",
+   "ru": "Шинник",
+   "qid": "Q1892903",
+   "country": "Belarus",
+   "wiki": 8
+  },
+  {
+   "en": "Sibirskie Snaypery",
+   "ru": "Сибирские Снайперы",
+   "qid": "Q3739736",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "SKA Saint Petersburg",
+   "ru": "СКА Санкт-Петербург",
+   "qid": "Q911572",
+   "country": "Russia",
+   "wiki": 33,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo%20SKA%202015.png"
+  },
+  {
+   "en": "SKA — Silver Lions",
+   "ru": "СКА — Серебряные львы",
+   "qid": "Q4417409",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "SKA-Neva",
+   "ru": "ХК ВМФ",
+   "qid": "Q1563982",
+   "country": "Russia",
+   "wiki": 12
+  },
+  {
+   "en": "SKSO Yekaterinburg",
+   "ru": "СКСО Екатеринбург",
+   "qid": "Q108449546",
+   "country": "Russia",
+   "wiki": 0
+  },
+  {
+   "en": "Slavutych Smolensk",
+   "ru": "Славутич (хоккейный клуб)",
+   "qid": "Q3486590",
+   "country": "Russia",
+   "wiki": 5
+  },
+  {
+   "en": "Snezhnye Barsy",
+   "ru": "Снежные Барсы",
+   "qid": "Q4425545",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Sokol Krasnoyarsk",
+   "ru": "Сокол (хоккейный клуб, Красноярск)",
+   "qid": "Q1563955",
+   "country": "Russia",
+   "wiki": 10
+  },
+  {
+   "en": "Sokol Novocheboksarsk",
+   "ru": "Сокол",
+   "qid": "Q2038947",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Spartak MAH",
+   "ru": "Спартак МАХ",
+   "qid": "Q135240548",
+   "country": "Russia",
+   "wiki": 1,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo%20spartak%202015.png"
+  },
+  {
+   "en": "Spartak-Merkury",
+   "ru": "Спартак-Меркурий",
+   "qid": "Q3492726",
+   "country": "Russia",
+   "wiki": 2
+  },
+  {
+   "en": "Sports-Concert Hall Almaz",
+   "ru": "Спортивно-концертный зал «Алмаз»",
+   "qid": "Q7579640",
+   "country": "Russia",
+   "wiki": 1,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Industrialnyy%20rayon%2C%20Cherepovets%2C%20Vologodskaya%20oblast%27%2C%20Russia%20-%20panoramio%20%2831%29.jpg"
+  },
+  {
+   "en": "Sputnik Nizhny Tagil",
+   "ru": "Спутник",
+   "qid": "Q1776541",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "Stalnye Lisy",
+   "ru": "Стальные Лисы",
+   "qid": "Q4439294",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "THC Tver",
+   "ru": "ТХК",
+   "qid": "Q984216",
+   "country": "Russia",
+   "wiki": 7
+  },
+  {
+   "en": "Titan Klin",
+   "ru": "Титан",
+   "qid": "Q2300332",
+   "country": "Russia",
+   "wiki": 8
+  },
+  {
+   "en": "Tivali Minsk",
+   "ru": "Тивали",
+   "qid": "Q1605112",
+   "country": "Belarus",
+   "wiki": 9
+  },
+  {
+   "en": "Tolpar Ufa",
+   "ru": "Толпар",
+   "qid": "Q4459841",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Toros Neftekamsk",
+   "ru": "Торос",
+   "qid": "Q1974796",
+   "country": "Russia",
+   "wiki": 14
+  },
+  {
+   "en": "Torpedo Nizhny Novgorod",
+   "ru": "Торпедо",
+   "qid": "Q568805",
+   "country": "Russia",
+   "wiki": 24
+  },
+  {
+   "en": "Traktor Chelyabinsk",
+   "ru": "Трактор",
+   "qid": "Q887198",
+   "country": "Russia",
+   "wiki": 26
+  },
+  {
+   "en": "Tyumen Legion",
+   "ru": "Тюменский Легион",
+   "qid": "Q4467496",
+   "country": "Russia",
+   "wiki": 2
+  },
+  {
+   "en": "Yantar Seversk",
+   "ru": "Нефтяник-Смена",
+   "qid": "Q3147350",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Yenbek Almaty",
+   "ru": "Енбек (хоккейный клуб)",
+   "qid": "Q4175542",
+   "country": "Kazakhstan",
+   "wiki": 3
+  },
+  {
+   "en": "Yermak Angarsk",
+   "ru": "Ермак",
+   "qid": "Q1529953",
+   "country": "Russia",
+   "wiki": 9
+  },
+  {
+   "en": "Yunost Minsk",
+   "ru": "Юность-Минск",
+   "qid": "Q36982",
+   "country": "Belarus",
+   "wiki": 18,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Vitaliy%20Belinskiy.png"
+  },
+  {
+   "en": "Yurmaty Salavat",
+   "ru": "Юрматы",
+   "qid": "Q527071",
+   "country": "Russia",
+   "wiki": 4
+  },
+  {
+   "en": "Yuzhny Ural Orsk",
+   "ru": "Южный Урал (хоккейный клуб)",
+   "qid": "Q1714058",
+   "country": "Russia",
+   "wiki": 11
+  },
+  {
+   "en": "Zauralie Kurgan",
+   "ru": "Зауралье (хоккейный клуб)",
+   "qid": "Q2227766",
+   "country": "Russia",
+   "wiki": 10
+  },
+  {
+   "en": "ZhHK Dynamo-Neva",
+   "ru": "Динамо-Нева",
+   "qid": "Q16644289",
+   "country": "Russia",
+   "wiki": 3
+  },
+  {
+   "en": "Zvezda Moscow",
+   "ru": "Звезда (хоккейный клуб, Москва)",
+   "qid": "Q21202326",
+   "country": "Russia",
+   "wiki": 9,
+   "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/%D0%A5%D0%9A%20%D0%97%D0%B2%D0%B5%D0%B7%D0%B4%D0%B0%20%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0.png"
+  }
+ ]
+}
