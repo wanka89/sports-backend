@@ -174,9 +174,9 @@ def test_enrich_translit_fallback(tmp_path, monkeypatch):
     # one too; the club_lang writer path is covered by the rename test)
     aliases = {a.alias for a in session.query(models.ClubAlias).all()}
     assert "abvg" in aliases
-    # real VHL club the dictionaries do know
+    # real VHL club covered by the curated dictionary
     izhstal = session.query(models.Club).filter(models.Club.id == "hockey/izhstal").one()
-    assert izhstal.name == "Izhstal"  # translit fallback; the snapshot has no row
+    assert izhstal.name == "Izhstal"  # reviewed name in the supplemental dictionary
     assert izhstal.name_ru == "Ижсталь"
     session.close()
 
@@ -229,3 +229,110 @@ def test_enriched_clubs_serve_russian_via_api(tmp_path, monkeypatch):
         assert {c["name"] for c in ru} == {"Торпедо", "СКА"}
         en = client.get("/clubs").json()  # default lang=en
         assert {c["name"] for c in en} == {"Torpedo Nizhny Novgorod", "SKA Saint Petersburg"}
+
+def test_curated_names_are_bidirectional_and_sport_scoped():
+    rows = club_lang._load("club_names_extra.json")
+    assert len([r for r in rows if r["sport"] == "football"]) == 32
+    for row in rows:
+        assert club_lang.lookup_en(row["ru"], row["sport"]) == row["en"]
+        # Two provider spellings can deliberately share one canonical English name.
+        spellings = {r["ru"] for r in rows if r["sport"] == row["sport"] and r["en"] == row["en"]}
+        assert club_lang.lookup_ru(row["en"], row["sport"]) in spellings
+    assert club_lang.lookup_ru("Buffalo Bills", "football") == "Баффало Биллс"
+    assert club_lang.lookup_en("МХК Динамо М", "hockey") == "JHC Dynamo M"
+    assert club_lang.lookup_en("Динамо В", "basketball") == "Dynamo Vladivostok"
+    assert club_lang.lookup_en("ХК Сочи", "soccer") is None
+
+
+def test_enrich_upgrades_previous_transliteration_and_keeps_alias(tmp_path, monkeypatch):
+    session = _fresh_db(tmp_path, monkeypatch)
+    persist(session, _game_result("championat", "hockey/khl", "hockey", "ХК Сочи", "Абвг"))
+    sochi = session.get(models.Club, "hockey/khk-sochi")
+    sochi.name = "Khk Sochi"
+    sochi.name_ru = "ХК Сочи"
+    session.commit()
+    assert club_lang.enrich_clubs(session) >= 1
+    assert sochi.id == "hockey/khk-sochi"
+    assert sochi.name == "HC Sochi"
+    assert sochi.name_ru == "ХК Сочи"
+    aliases = {a.alias for a in session.query(models.ClubAlias).filter_by(club_id=sochi.id)}
+    assert {"khk sochi", "hc sochi", "хк сочи"} <= aliases
+    assert club_lang.enrich_clubs(session) == 0
+    session.close()
+
+
+def test_enrich_preserves_custom_english_name(tmp_path, monkeypatch):
+    session = _fresh_db(tmp_path, monkeypatch)
+    persist(session, _game_result("espn", "hockey/khl", "hockey", "Custom Sochi", "Example"))
+    club = session.query(models.Club).filter_by(name="Custom Sochi").one()
+    club.name_ru = "ХК Сочи"
+    session.commit()
+    club_lang.enrich_clubs(session)
+    assert club.name == "Custom Sochi"
+    session.close()
+
+
+def test_same_provider_team_id_is_isolated_by_sport(tmp_path, monkeypatch):
+    session = _fresh_db(tmp_path, monkeypatch)
+    hockey = _game_result("espn", "hockey/nhl", "hockey", "Boston Bruins", "Buffalo Sabres")
+    persist(session, hockey)
+    bruins = session.query(models.Club).filter_by(name="Boston Bruins").one()
+    # Simulate the legacy schema's bare provider id, as found in existing databases.
+    identity = session.query(models.ClubIdentity).filter_by(club_id=bruins.id).one()
+    identity.provider_id = "h"
+    session.commit()
+    basketball = _game_result("espn", "basketball/nba", "basketball", "Atlanta Hawks", "Boston Celtics")
+    basketball.games[0].home.name_ru = "Атланта Хоукс"
+    persist(session, basketball)
+    football = _game_result("espn", "football/nfl", "football", "Buffalo Bills", "Chicago Bears")
+    persist(session, football)
+    persist(session, hockey)  # lazily upgrades the legacy hockey identity
+    club_lang.enrich_clubs(session)
+    assert session.query(models.Club).count() == 6
+    assert bruins.name_ru == "Бостон Брюинз"
+    games = session.query(models.Game).all()
+    for game in games:
+        sport = game.league_id.split("/")[0]
+        assert session.get(models.Club, game.home_club_id).sport == sport
+        assert session.get(models.Club, game.away_club_id).sport == sport
+    identities = session.query(models.ClubIdentity).filter_by(provider="espn").all()
+    assert {row.provider_id for row in identities} == {
+        "hockey:h", "hockey:a", "basketball:h", "basketball:a", "football:h", "football:a",
+    }
+    assert session.query(models.ClubAlias).filter_by(sport="hockey", alias="атланта хоукс").count() == 0
+    session.close()
+
+
+def test_standalone_artwork_reuses_scoped_identity(tmp_path, monkeypatch):
+    from app.core.sources.base import ClubRecord
+
+    session = _fresh_db(tmp_path, monkeypatch)
+    result = _game_result("espn", "hockey/nhl", "hockey", "Boston Bruins", "Buffalo Sabres")
+    result.clubs = [ClubRecord(provider="espn", provider_id="h", name="Boston Bruins")]
+    persist(session, result)
+    assert session.query(models.Club).count() == 2
+    # A later artwork-only pass also resolves the same scoped club.
+    persist(session, SourceResult(provider="espn", clubs=result.clubs))
+    assert session.query(models.Club).count() == 2
+    assert session.query(models.ClubIdentity).count() == 2
+    session.close()
+
+
+def test_reviewed_khl_names_fix_generated_namesakes(tmp_path, monkeypatch):
+    session = _fresh_db(tmp_path, monkeypatch)
+    persist(session, _game_result("championat", "hockey/khl", "hockey", "Локомотив", "Спартак"))
+    for ru, old, expected in (
+        ("Локомотив", "HK Lokomotiv Moscow", "Lokomotiv Yaroslavl"),
+        ("Спартак", "HC Spartak St. Petersburg", "Spartak Moscow"),
+    ):
+        club = session.query(models.Club).filter_by(name=ru).one()
+        club.name, club.name_ru = old, ru
+        session.add(models.ClubAlias(
+            sport="hockey", club_id=club.id, alias=club_lang.normalize_name(old),
+            lang="en", source="club_lang",
+        ))
+    session.commit()
+    assert club_lang.enrich_clubs(session) >= 2
+    assert {c.name for c in session.query(models.Club)} == {"Lokomotiv Yaroslavl", "Spartak Moscow"}
+    assert club_lang.enrich_clubs(session) == 0
+    session.close()

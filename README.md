@@ -123,13 +123,33 @@ provider for 1 hour (others keep working), 4 MB response cap.
 ## Web UI
 
 A no-build vanilla SPA at `app/static/` (`index.html` + `style.css` +
-`app.js`), Russian, dark graphite theme with amber accent (`#f59e0b`),
+`app.js` + `i18n.js`), bilingual (Russian/English), dark graphite theme with amber accent (`#f59e0b`),
 six views: **Overview** (DB stats, providers, scheduler), **Collect**
 (manual run + results), **Game calendar** (day strip ±7, games grouped by
 sport, live first), **Standings**, **Settings** (runtime toggles),
 **API** (endpoint docs + frontend integration guide). Responsive down to
 phone widths (390px): sidebar becomes a header, the grid collapses, wide
 standings scroll horizontally.
+
+The RU/EN switch changes the interface and API data together, including
+navigation, settings, documentation, calendar dates and status messages.
+English is the default; the choice persists in localStorage["sports-lang"]
+when browser storage is available. Calendar day boundaries remain UTC.
+Static UI messages live in app/static/i18n.js; provider data uses the existing
+?lang=ru / ?lang=en API. New renders abort pending read requests so stale
+responses cannot restore the previous language. Counters use CLDR plural rules
+for Russian and English, including zero, teens and compound numbers.
+Live status text, conferences and divisions are translated at the API boundary
+regardless of which provider supplied them.
+
+The supplemental club dictionary in app/data/club_names_extra.json records
+sport-specific bilingual names and their source websites. It covers the observed
+name gaps and all 32 NFL teams. Collection upgrades earlier generated
+English names when a reviewed name becomes available, preserving ids and aliases;
+custom English names are left intact. Provider identities use sport-qualified
+team ids (for example espn + hockey:1), preventing equal numeric ids in NHL,
+NBA and NFL from mixing club names. Legacy ids are adopted lazily within their
+own sport; no database reset is required.
 
 ## Data sourcing & attribution
 

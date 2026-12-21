@@ -175,3 +175,28 @@ def test_russian_feed_clubs_stay_russian_in_english_mode(tmp_path, monkeypatch):
         khl_ru = next(g for g in ru if g["league_id"] == "hockey/khl")
         assert khl_ru["home"]["name"] == "ЦСКА"
         assert khl_ru["league_name"] == "КХЛ"
+
+
+def test_russian_provider_live_clock_and_table_groups_follow_language(tmp_path, monkeypatch):
+    _seed(tmp_path, monkeypatch)
+    session = get_session()
+    game = session.get(models.Game, "espn:hockey:501")
+    game.status_text = "1-й период, 13'"
+    standing = session.query(models.Standing).one()
+    standing.conference = "Восточная Конференция — Золотой"
+    standing.division = "Дивизион Чернышёва"
+    session.commit()
+    session.close()
+    with TestClient(app) as client:
+        for path in ("/games/espn:hockey:501", "/games/day?date=2026-12-16",
+                     "/leagues/games?league_id=hockey/nhl&date=2026-12-16"):
+            en = client.get(path).json()
+            ru = client.get(path + ("&" if "?" in path else "?") + "lang=ru").json()
+            assert (en[0] if isinstance(en, list) else en)["status_text"] == "P1, 13'"
+            assert (ru[0] if isinstance(ru, list) else ru)["status_text"] == "1-й период, 13'"
+        en = client.get("/leagues/standings", params={"league_id": "hockey/nhl"}).json()[0]
+        ru = client.get("/leagues/standings", params={"league_id": "hockey/nhl", "lang": "ru"}).json()[0]
+        assert en["conference"] == "Eastern Conference — Gold"
+        assert en["division"] == "Chernyshev Division"
+        assert ru["conference"] == "Восточная конференция — Золотой"
+        assert ru["division"] == "Дивизион Чернышёва"

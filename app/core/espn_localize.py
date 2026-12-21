@@ -23,6 +23,8 @@ English names rather than guessing.
 """
 from __future__ import annotations
 
+import re
+
 #: English display name -> Russian. Keyed by ESPN's displayName as served.
 CLUB_RU: dict[str, str] = {
     # ---- Premier League ----
@@ -340,7 +342,7 @@ CLUB_RU: dict[str, str] = {
     "St. Louis Blues": "Сент-Луис Блюз",
     "Tampa Bay Lightning": "Тампа-Бай Лайтнинг",
     "Toronto Maple Leafs": "Торонто Мейпл Лифс",
-    "Utah Mammoth": "Юта Мамс",
+    "Utah Mammoth": "Юта Маммот",
     "Vancouver Canucks": "Ванкувер Кэнакс",
     "Vegas Golden Knights": "Вегас Голден Найтс",
     "Washington Capitals": "Вашингтон Кэпиталз",
@@ -388,6 +390,9 @@ CONFERENCE_RU: dict[str, str] = {
 _PERIOD_NOUNS: dict[str, str] = {
     "soccer": "тайм",
     "basketball": "четверть",
+    "football": "четверть",
+    "tennis": "сет",
+    "volleyball": "сет",
     "hockey": "период",
     "baseball": "иннинг",
 }
@@ -399,16 +404,14 @@ def club_ru(name: str) -> str:
 
 
 def conference_ru(name: str | None) -> str | None:
-    if name is None:
-        return None
-    return CONFERENCE_RU.get(name, name)
+    return _conference(name, True)
 
 
 def period_ru(sport: str, period: int | None, clock: str) -> str:
     """ESPN live status -> Russian clock text ("P2, 12:34" -> "2-й тайм, 12:34")."""
     noun = _PERIOD_NOUNS.get(sport, "период")
     if period:
-        suffix = "я" if sport == "basketball" else "й"  # 1-я четверть / 1-й период
+        suffix = "я" if noun == "четверть" else "й"  # 1-я четверть / 1-й период
         return f"{period}-{suffix} {noun}, {clock}"
     return clock
 
@@ -416,16 +419,90 @@ def period_ru(sport: str, period: int | None, clock: str) -> str:
 def status_text_ru(stored: str | None, sport: str) -> str | None:
     """Stored ESPN clock text ("P3, 12:34") -> Russian, for ``?lang=ru``.
 
-    Non-ESPN statuses (championat/matchtv already write Russian) pass through.
+    Known English status labels are translated too; unknown text passes through.
     """
     if not stored:
         return None
     text = stored.strip()
-    if text.startswith("P") and "," in text:
-        period_part, _, clock = text.partition(",")
-        try:
-            period = int(period_part[1:])
-        except ValueError:
-            return stored
-        return period_ru(sport, period, clock.strip())
-    return stored
+    match = re.fullmatch(r"P(\d+)(?:,\s*(.*))?", text)
+    if match:
+        result = period_ru(sport, int(match[1]), match[2] or "")
+        return result.rstrip(", ")
+    return _label(text, _STATUS_LABELS, True)
+# Data labels are translated at the API boundary for every provider.
+# Unknown labels pass through, so a newly introduced tournament is still readable.
+_DIVISIONS = {
+    "Atlantic Division": "Атлантический дивизион",
+    "Central Division": "Центральный дивизион",
+    "Southeast Division": "Юго-Восточный дивизион",
+    "Northwest Division": "Северо-Западный дивизион",
+    "Pacific Division": "Тихоокеанский дивизион",
+    "Southwest Division": "Юго-Западный дивизион",
+    "Metropolitan Division": "Столичный дивизион",
+    "Chernyshev Division": "Дивизион Чернышёва",
+    "Kharlamov Division": "Дивизион Харламова",
+    "Tarasov Division": "Дивизион Тарасова",
+    "Bobrov Division": "Дивизион Боброва",
+}
+_STATUS_LABELS = {
+    "Postponed": "перенесён",
+    "Delayed": "задержка",
+    "Start delayed": "задержка старта",
+    "Cancelled": "отменён",
+    "Abandoned": "прерван",
+    "Overtime": "овертайм",
+    "Shootout": "буллиты",
+    "Penalty shootout": "серия пенальти",
+    "Break": "перерыв",
+    "Half-time": "перерыв между таймами",
+    "Intermission": "перерыв между периодами",
+}
+_TIERS = {"Gold": "Золотой", "Silver": "Серебряный", "Bronze": "Бронзовый"}
+
+
+def _label(name: str | None, table: dict[str, str], ru: bool) -> str | None:
+    if name is None:
+        return None
+    key = name.strip().casefold().replace("ё", "е")
+    for en, local in table.items():
+        if key in (en.casefold(), local.casefold().replace("ё", "е")):
+            return local if ru else en
+    return name
+
+
+def conference_en(name: str | None) -> str | None:
+    return _conference(name, False)
+
+
+def _conference(name: str | None, ru: bool) -> str | None:
+    if name is None:
+        return None
+    parts = re.split(r"\s*[—–]\s*", name, maxsplit=1)
+    base = _label(parts[0], CONFERENCE_RU, ru)
+    if len(parts) == 1:
+        return base
+    return f"{base} — {_label(parts[1], _TIERS, ru)}"
+
+
+def division_en(name: str | None) -> str | None:
+    return _label(name, _DIVISIONS, False)
+
+
+def division_ru(name: str | None) -> str | None:
+    return _label(name, _DIVISIONS, True)
+
+
+def status_text_en(stored: str | None, sport: str) -> str | None:
+    if not stored:
+        return None
+    text = stored.strip()
+    if text.casefold() == "перерыв":
+        return "Half-time" if sport == "soccer" else "Intermission" if sport == "hockey" else "Break"
+    text = re.sub(
+        r"(\d+)-(?:й|я|ой)\s+(?:тайм|период|четверть|иннинг|сет)",
+        lambda m: f"P{m[1]}", text, flags=re.IGNORECASE,
+    )
+    text = re.sub(r"\b[ПТЧ](\d+)\b", lambda m: f"P{m[1]}", text)
+    text = re.sub(r"\bОТ\b", "OT", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bБУЛ\b", "SO", text, flags=re.IGNORECASE)
+    return _label(text, _STATUS_LABELS, False)

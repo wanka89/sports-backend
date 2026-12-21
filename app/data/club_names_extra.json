@@ -1,0 +1,540 @@
+{
+  "_meta": {
+    "description": "Curated bilingual names for gaps observed in collected leagues; club-name facts, no artwork.",
+    "verified": "2026-12-21",
+    "sources": {
+      "mhl": "https://engmhl.khl.ru/stat/teams/",
+      "vhl": "https://www.vhlru.ru/en/",
+      "whl": "https://www.whl.ru/",
+      "sochi": "https://www.hcsochi.ru/en/",
+      "wisla": "https://wisla-plock.pl/",
+      "racing": "https://www.laliga.com/clubes/r-racing-club",
+      "paris": "https://parisfc.fr/",
+      "bundesliga": "https://www.bundesliga.com/en/2bundesliga/clubs",
+      "vancouver": "https://www.whitecapsfc.com/",
+      "revolution": "https://www.revolutionsoccer.net/",
+      "vtb": "https://vtb-league.com/en/",
+      "nfl": "https://www.nfl.com/teams/",
+      "khl": "https://en.khl.ru/news/2026/04/01/560406.html"
+    },
+    "note": "Russian feed spellings are preserved. English WHC is a descriptive Women's Hockey Club abbreviation; other names follow club/league display names."
+  },
+  "clubs": [
+    {
+      "sport": "hockey",
+      "ru": "ХК Сочи",
+      "en": "HC Sochi",
+      "source": "sochi"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Алмаз",
+      "en": "Almaz",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Сахалинские Акулы",
+      "en": "Sakhalinskie Akuly",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Ирбис",
+      "en": "Irbis",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "АКМ-Юниор",
+      "en": "AKM-Yunior",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "СКСО",
+      "en": "SKSO",
+      "source": "whl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Горняк-УГМК",
+      "en": "Gornyak-UGMK",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "СКА-ВМФ",
+      "en": "SKA-VMF",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Амурские Тигры",
+      "en": "Amurskie Tigry",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "МХК Динамо СПб",
+      "en": "JHC Dynamo SPb",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Чайка",
+      "en": "Chaika",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "МХК Спартак",
+      "en": "JHC Spartak",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Омские Ястребы",
+      "en": "Omskie Yastreby",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Локо-76",
+      "en": "Loko-76",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "МХК Динамо М",
+      "en": "JHC Dynamo M",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "МХК Спартак MAX",
+      "en": "JHC Spartak MHA",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Академия СКА",
+      "en": "SKA Academy",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Динамо-Шинник",
+      "en": "Dinamo-Shinnik",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "СКА-1946",
+      "en": "SKA-1946",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Красная Машина Атлант",
+      "en": "Red Machine Atlant",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Красноярские Рыси",
+      "en": "Krasnoyarskie Rysi",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Тайфун",
+      "en": "Taifun",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Красная Машина Юниор",
+      "en": "Red Machine Yunior",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "МХК Молот",
+      "en": "JHC Molot",
+      "source": "mhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Омские Крылья",
+      "en": "Omskie Krylya",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Молот",
+      "en": "Molot",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "ХК Норильск",
+      "en": "HC Norilsk",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "ХК Калуга",
+      "en": "HC Kaluga",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Калуга",
+      "en": "HC Kaluga",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Рязань-ВДВ",
+      "en": "Ryazan-VDV",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "ХК Тамбов",
+      "en": "HC Tambov",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Магнитка",
+      "en": "Magnitka",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Ижсталь",
+      "en": "Izhstal",
+      "source": "vhl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "ЖХК Химик",
+      "en": "WHC Khimik",
+      "source": "whl"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Висла Плоцк",
+      "en": "Wisła Płock",
+      "source": "wisla"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Расинг",
+      "en": "Racing Santander",
+      "source": "racing"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Париж",
+      "en": "Paris FC",
+      "source": "paris"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Унион",
+      "en": "Union Berlin",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Энерги",
+      "en": "Energie Cottbus",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Ванкувер Уайткэпс",
+      "en": "Vancouver Whitecaps",
+      "source": "vancouver"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Нью-Инглэнд Революшн",
+      "en": "New England Revolution",
+      "source": "revolution"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Арминия",
+      "en": "Arminia Bielefeld",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Санкт-Паули",
+      "en": "St. Pauli",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Герта",
+      "en": "Hertha Berlin",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Карлсруэ",
+      "en": "Karlsruher SC",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо Др",
+      "en": "Dynamo Dresden",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Бохум",
+      "en": "VfL Bochum",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Магдебург",
+      "en": "1. FC Magdeburg",
+      "source": "bundesliga"
+    },
+    {
+      "sport": "basketball",
+      "ru": "Уралмаш",
+      "en": "Uralmash Yekaterinburg",
+      "source": "vtb"
+    },
+    {
+      "sport": "basketball",
+      "ru": "МБА",
+      "en": "MBA Moscow",
+      "source": "vtb"
+    },
+    {
+      "sport": "basketball",
+      "ru": "Динамо В",
+      "en": "Dynamo Vladivostok",
+      "source": "vtb"
+    },
+    {
+      "sport": "basketball",
+      "ru": "Самара",
+      "en": "Samara",
+      "source": "vtb"
+    },
+    {
+      "sport": "football",
+      "ru": "Аризона Кардиналс",
+      "en": "Arizona Cardinals",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Атланта Фэлконс",
+      "en": "Atlanta Falcons",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Балтимор Рэйвенс",
+      "en": "Baltimore Ravens",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Баффало Биллс",
+      "en": "Buffalo Bills",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Каролина Пантерс",
+      "en": "Carolina Panthers",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Чикаго Беарс",
+      "en": "Chicago Bears",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Цинциннати Бенгалс",
+      "en": "Cincinnati Bengals",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Кливленд Браунс",
+      "en": "Cleveland Browns",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Даллас Ковбойс",
+      "en": "Dallas Cowboys",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Денвер Бронкос",
+      "en": "Denver Broncos",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Детройт Лайонс",
+      "en": "Detroit Lions",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Грин-Бей Пэкерс",
+      "en": "Green Bay Packers",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Хьюстон Тексанс",
+      "en": "Houston Texans",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Индианаполис Колтс",
+      "en": "Indianapolis Colts",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Джэксонвилл Джагуарс",
+      "en": "Jacksonville Jaguars",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Канзас-Сити Чифс",
+      "en": "Kansas City Chiefs",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Лас-Вегас Рэйдерс",
+      "en": "Las Vegas Raiders",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Лос-Анджелес Чарджерс",
+      "en": "Los Angeles Chargers",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Лос-Анджелес Рэмс",
+      "en": "Los Angeles Rams",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Майами Долфинс",
+      "en": "Miami Dolphins",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Миннесота Вайкингс",
+      "en": "Minnesota Vikings",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Нью-Ингленд Пэтриотс",
+      "en": "New England Patriots",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Нью-Орлеан Сэйнтс",
+      "en": "New Orleans Saints",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Нью-Йорк Джайентс",
+      "en": "New York Giants",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Нью-Йорк Джетс",
+      "en": "New York Jets",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Филадельфия Иглс",
+      "en": "Philadelphia Eagles",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Питтсбург Стилерс",
+      "en": "Pittsburgh Steelers",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Сан-Франциско Форти Найнерс",
+      "en": "San Francisco 49ers",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Сиэтл Сихокс",
+      "en": "Seattle Seahawks",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Тампа-Бэй Бакканирс",
+      "en": "Tampa Bay Buccaneers",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Теннесси Тайтенс",
+      "en": "Tennessee Titans",
+      "source": "nfl"
+    },
+    {
+      "sport": "football",
+      "ru": "Вашингтон Коммандерс",
+      "en": "Washington Commanders",
+      "source": "nfl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Локомотив",
+      "en": "Lokomotiv Yaroslavl",
+      "source": "khl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Спартак",
+      "en": "Spartak Moscow",
+      "source": "khl"
+    }
+  ]
+}

@@ -13,64 +13,78 @@ function esc(s) {
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-// ---------------------------------------------------------------- language (stage 16)
+// ---------------------------------------------------------------- UI and data language
 
-// Language of API data: default "en"; the choice is sticky in localStorage
+// Interface and API language: default "en"; the choice is sticky in localStorage
 // and the switcher lives in the topbar. The API rule: only "ru" is Russian,
 // anything else is English. Admin endpoints ignore the param — harmless.
 const LANG_KEY = "sports-lang";
-let lang = localStorage.getItem(LANG_KEY) === "ru" ? "ru" : "en";
+let lang = "en";
+try { lang = localStorage.getItem(LANG_KEY) === "ru" ? "ru" : "en"; } catch { /* Use default. */ }
+const locale = () => lang === "ru" ? "ru-RU" : "en-GB";
+let viewRequest = new AbortController();
+
+function recover(error, value) {
+  if (error.name === "AbortError") throw error;
+  return value;
+}
 
 function syncLangButtons() {
   for (const btn of document.querySelectorAll("#lang-switch .lang-btn")) {
     btn.classList.toggle("is-active", btn.dataset.lang === lang);
     btn.setAttribute("aria-pressed", String(btn.dataset.lang === lang));
   }
+  document.documentElement.lang = lang;
+  document.title = "Sports Backend — " + t("Панель сервера");
+  $(".brand-sub").textContent = t("Панель сервера");
+  for (const btn of document.querySelectorAll("#nav .nav-btn")) {
+    $("span", btn).textContent = viewMeta()[btn.dataset.view][0];
+  }
+  $("#refresh-btn span").textContent = t("Обновить");
+  $("#refresh-btn").title = t("Обновить данные");
+  $("#lang-switch").setAttribute("aria-label", t("Язык интерфейса"));
+  syncConnection();
 }
 
 function setLang(next) {
-  if (next === lang) return;
+  if (!["ru", "en"].includes(next) || next === lang) return;
   lang = next;
-  localStorage.setItem(LANG_KEY, lang);
+  try { localStorage.setItem(LANG_KEY, lang); } catch { /* Storage may be disabled. */ }
+  $("#toast").hidden = true;
   state.leagues = null; // league names come from /leagues — language-dependent cache
   syncLangButtons();
   render(state.view);   // re-fetch the current view in the new language
 }
 
 async function api(path) {
+  const signal = viewRequest.signal;
   const sep = path.includes("?") ? "&" : "?";
-  const r = await fetch(`${path}${sep}lang=${lang}`);
+  const r = await fetch(`${path}${sep}lang=${lang}`, { signal });
   if (!r.ok) throw new Error(`${path} -> ${r.status}`);
-  return r.json();
+  const data = await r.json();
+  signal.throwIfAborted();
+  return data;
 }
 
-const fmtTime = (ms) => new Date(ms).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-const fmtDay = (ms) => new Date(ms).toLocaleDateString("ru-RU", { day: "2-digit", month: "short" });
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+const fmtDay = (ms) => new Date(ms).toLocaleDateString(locale(), { day: "2-digit", month: "short" });
 
 function fmtAgo(ms) {
-  if (!ms) return "ни разу";
+  if (!ms) return t("ни разу");
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return `${s} с назад`;
+  if (s < 60) return `${s} ${t("с назад")}`;
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} мин назад`;
+  if (m < 60) return `${m} ${t("мин назад")}`;
   const h = Math.round(m / 60);
-  if (h < 48) return `${h} ч назад`;
-  return `${Math.round(h / 24)} дн назад`;
-}
-
-// Russian pluralisation: plural(n, "день", "дня", "дней").
-function plural(n, one, few, many) {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
+  if (h < 48) return `${h} ${t("ч назад")}`;
+  return `${Math.round(h / 24)} ${t("дн назад")}`;
 }
 
 // 60 -> "60 с", 1800 -> "30 мин", 21600 -> "6 ч".
 const fmtDur = (sec) =>
-  sec >= 3600 && sec % 3600 === 0 ? `${sec / 3600} ч`
-  : sec >= 60 && sec % 60 === 0 ? `${sec / 60} мин`
-  : `${sec} с`;
+  sec >= 3600 && sec % 3600 === 0 ? `${sec / 3600} ${t("ч")}`
+  : sec >= 60 && sec % 60 === 0 ? `${sec / 60} ${t("мин")}`
+  : `${sec} ${t("с")}`;
 
 // Day keys are UTC days — the same boundaries the backend filters on.
 function todayISO(offset = 0) {
@@ -85,11 +99,11 @@ function shiftISO(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 
-const fullDate = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const shortDate = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+const fullDate = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString(locale(), { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const shortDate = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString(locale(), { timeZone: "UTC", day: "numeric", month: "long" });
 const utcDate = (iso) => new Date(iso + "T00:00:00Z");
 const monthName = (iso) => {
-  const s = utcDate(iso.slice(0, 8) + "01").toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+  const s = utcDate(iso.slice(0, 8) + "01").toLocaleDateString(locale(), { timeZone: "UTC", month: "long", year: "numeric" });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 const shiftMonth = (iso, months) => {
@@ -133,39 +147,41 @@ const state = {
   sport: "all",         // sport filter in the calendar
   calLeague: "all",     // league filter in the calendar ("all" = every league)
   dayGames: [],         // last loaded day's games
+  collectDay: null,
+  collectStandings: true,
   tablesLeague: null,   // last selected league in the tables view
 };
 
-const VIEW_META = {
-  overview: ["Обзор", "Здоровье сервера, источники и сегодняшние игры"],
-  collect:  ["Сбор данных", "Запуск коллекции вручную и состояние провайдеров"],
-  games:    ["Календарь игр", "Выберите день в календаре — игры сгруппированы по видам спорта, live и ближайшие сверху"],
-  tables:   ["Таблицы", "Турнирные таблицы сезонов"],
-  settings: ["Настройки", "Что именно собирает бэкенд — и темп опроса источников"],
-  api:      ["API", "Как фронтенду подключаться к данным: эндпоинты, примеры, сценарии"],
-};
+const viewMeta = () => ({
+  overview: [t("Обзор"), t("Здоровье сервера, источники и сегодняшние игры")],
+  collect:  [t("Сбор данных"), t("Запуск коллекции вручную и состояние провайдеров")],
+  games:    [t("Календарь игр"), t("Выберите день в календаре — игры сгруппированы по видам спорта, live и ближайшие сверху")],
+  tables:   [t("Таблицы"), t("Турнирные таблицы сезонов")],
+  settings: [t("Настройки"), t("Что именно собирает бэкенд — и темп опроса источников")],
+  api:      ["API", t("Как фронтенду подключаться к данным: эндпоинты, примеры, сценарии")],
+});
 
-const SPORT_LABELS = {
-  soccer: "Футбол", hockey: "Хоккей", basketball: "Баскетбол",
-  tennis: "Теннис", mma: "ММА", volleyball: "Волейбол",
-  football: "Амер. футбол", baseball: "Бейсбол", racing: "Автоспорт", cricket: "Крикет",
-  other: "Разное",
-};
-const sportLabel = (s) => SPORT_LABELS[s] ?? s;
+const sportLabels = () => ({
+  soccer: t("Футбол"), hockey: t("Хоккей"), basketball: t("Баскетбол"),
+  tennis: t("Теннис"), mma: t("ММА"), volleyball: t("Волейбол"),
+  football: t("Амер. футбол"), baseball: t("Бейсбол"), racing: t("Автоспорт"), cricket: t("Крикет"),
+  other: t("Разное"),
+});
+const sportLabel = (s) => sportLabels()[s] ?? s;
 
-// Catalog groups (optgroup labels in league pickers) in Russian.
-const GROUP_LABELS = {
-  Football: "Футбол", Hockey: "Хоккей", Basketball: "Баскетбол", Cricket: "Крикет",
-  "US sports": "Спорты США", Motorsport: "Автоспорт", Fighting: "Единоборства", Tennis: "Теннис",
-};
-const groupLabel = (g) => GROUP_LABELS[g] ?? g;
+// Catalog groups (optgroup labels in league pickers).
+const groupLabels = () => ({
+  Football: t("Футбол"), Hockey: t("Хоккей"), Basketball: t("Баскетбол"), Cricket: t("Крикет"),
+  "US sports": t("Спорты США"), Motorsport: t("Автоспорт"), Fighting: t("Единоборства"), Tennis: t("Теннис"),
+});
+const groupLabel = (g) => groupLabels()[g] ?? g;
 
 // ---------------------------------------------------------------- league picker
 
 function leagueOptions(selected) {
   const groups = {};
   for (const lg of state.leagues) {
-    (groups[lg.group || "Other"] ??= []).push(lg);
+    (groups[lg.group || t("Разное")] ??= []).push(lg);
   }
   const order = ["Football", "Hockey", "Basketball", "Cricket", "US sports", "Motorsport", "Fighting", "Tennis"];
   const names = Object.keys(groups).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
@@ -197,7 +213,7 @@ function gameCard(g) {
     : "";
   // compact live badge — a wide pill would squeeze the club names, so the
   // period/minute travels below the score as a small wrappable line
-  const badge = g.state === "live" ? '<span class="pill pill-live">LIVE</span>' : "";
+  const badge = g.state === "live" ? `<span class="pill pill-live">${t("В ЭФИРЕ")}</span>` : "";
   const status = g.state === "live" && g.status_text ? `<div class="game-status">${esc(g.status_text)}</div>` : "";
   const score = (g.home?.score != null && g.away?.score != null)
     ? `<div class="score">${esc(g.home.score)} : ${esc(g.away.score)}</div>` : "";
@@ -217,13 +233,13 @@ function gameCard(g) {
 // ---------------------------------------------------------------- standings table
 
 function standingsTable(rows, sport) {
-  const goalsLabel = sport === "basketball" ? "Очки" : sport === "hockey" ? "Шайбы" : "Голы";
+  const goalsLabel = sport === "basketball" ? t("Очки") : sport === "hockey" ? t("Шайбы") : t("Голы");
   const hasDraws = sport === "soccer";
   const byConference = rows.some((r) => r.conference);
 
   let html = '<div class="table-wrap"><div class="table-scroll"><table class="standings"><thead><tr>' +
-    "<th>№</th><th>Клуб</th><th>И</th>" + (hasDraws ? "<th>Н</th>" : "") +
-    "<th>В</th><th>П</th><th>" + goalsLabel + "</th><th>О</th></tr></thead><tbody>";
+    `<th>№</th><th>${t("Клуб")}</th><th>${t("И")}</th>` + (hasDraws ? `<th>${t("Н")}</th>` : "") +
+    `<th>${t("В")}</th><th>${t("П")}</th><th>` + goalsLabel + `</th><th>${t("О")}</th></tr></thead><tbody>`;
 
   if (byConference) {
     const confs = [...new Set(rows.map((r) => r.conference))];
@@ -239,7 +255,7 @@ function standingsTable(rows, sport) {
 
   function standingsRow(r, hasDraws) {
     const goals = r.goals_for != null && r.goals_against != null ? `${r.goals_for}:${r.goals_against}` : "—";
-    const divTag = r.division ? `<span class="tag">${esc(r.division.replace(/^Дивизион\s*/, ""))}${r.division_rank ? ` · ${r.division_rank}` : ""}</span>` : "";
+    const divTag = r.division ? `<span class="tag">${esc(r.division.replace(/^(?:\u0414\u0438\u0432\u0438\u0437\u0438\u043e\u043d|Division)\s*/i, ""))}${r.division_rank ? ` · ${r.division_rank}` : ""}</span>` : "";
     const logo = r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy">` : "";
     return `<tr>
       <td class="pos">${r.position}</td>
@@ -256,9 +272,9 @@ function standingsTable(rows, sport) {
 
 function providerRows(providers) {
   const rows = providers.map((p) => {
-    const pill = p.blocked ? '<span class="pill pill-bad">блок</span>'
-      : p.enabled ? (p.last_ok_ms ? '<span class="pill pill-ok">онлайн</span>' : '<span class="pill pill-mute">ещё не запускался</span>')
-      : '<span class="pill pill-mute">выключен</span>';
+    const pill = p.blocked ? `<span class="pill pill-bad">${t("блок")}</span>`
+      : p.enabled ? (p.last_ok_ms ? `<span class="pill pill-ok">${t("онлайн")}</span>` : `<span class="pill pill-mute">${t("ещё не запускался")}</span>`)
+      : `<span class="pill pill-mute">${t("выключен")}</span>`;
     const meta = p.last_error
       ? `<span class="err">${esc(p.last_error)}</span>`
       : `${fmtAgo(p.last_ok_ms)}`;
@@ -277,42 +293,42 @@ async function renderOverview() {
   const st = await api("/admin/status");
   state.status = st;
 
-  const todayGames = await api(`/games/day?date=${todayISO()}`).catch(() => []);
+  const todayGames = await api(`/games/day?date=${todayISO()}`).catch((e) => recover(e, []));
 
   const preview = todayGames.length
     ? sportSections(sortGames(todayGames).slice(0, 8))
-    : empty("На сегодня игр пока нет", "Запустите сбор во вкладке «Сбор данных» — или подождите планировщика.", "trophy");
+    : empty(t("На сегодня игр пока нет"), t("Запустите сбор во вкладке «Сбор данных» — или подождите планировщика."), "trophy");
 
   $("#view").innerHTML = `
     <div class="grid grid-gap">
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.games}</span><span class="stat-label">матчей в базе</span></div></div>
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.clubs}</span><span class="stat-label">клубов</span></div></div>
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.standings_rows}</span><span class="stat-label">строк таблиц</span></div></div>
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.league_count}</span><span class="stat-label">лиг в каталоге</span></div></div>
+      <div class="card span-3"><div class="stat"><span class="stat-value">${st.games}</span><span class="stat-label">${countLabel("storedGames", st.games)}</span></div></div>
+      <div class="card span-3"><div class="stat"><span class="stat-value">${st.clubs}</span><span class="stat-label">${countLabel("clubs", st.clubs)}</span></div></div>
+      <div class="card span-3"><div class="stat"><span class="stat-value">${st.standings_rows}</span><span class="stat-label">${countLabel("standingRows", st.standings_rows)}</span></div></div>
+      <div class="card span-3"><div class="stat"><span class="stat-value">${st.league_count}</span><span class="stat-label">${countLabel("catalogLeagues", st.league_count)}</span></div></div>
     </div>
     <div class="grid">
       <div class="card span-7">
-        <h3>Источники</h3>
+        <h3>${t("Источники")}</h3>
         ${providerRows(st.providers)}
         <div class="provider-row">
-          <span class="provider-name">Итого</span>
-          <span class="provider-meta">${st.providers.filter((p) => p.enabled).length} из ${st.providers.length} включено</span>
+          <span class="provider-name">${t("Итого")}</span>
+          <span class="provider-meta">${st.providers.filter((p) => p.enabled).length} ${t("из")} ${st.providers.length} ${t("включено")}</span>
         </div>
       </div>
       <div class="card span-5">
-        <h3>Планировщик</h3>
+        <h3>${t("Планировщик")}</h3>
         <div class="kv-list">
-          <div class="kv-row"><span class="kv-key">Состояние</span><span class="kv-val">${st.settings.scheduler_enabled ? "включён" : "выключен"}</span></div>
-          <div class="kv-row"><span class="kv-key">Live-счёт</span><span class="kv-val">${fmtDur(st.settings.live_poll_seconds)}</span></div>
-          <div class="kv-row"><span class="kv-key">Календарь</span><span class="kv-val">${fmtDur(st.settings.scheduled_poll_seconds)}</span></div>
-          <div class="kv-row"><span class="kv-key">Итоги</span><span class="kv-val">${fmtDur(st.settings.history_poll_seconds)}</span></div>
-          <div class="kv-row"><span class="kv-key">Пауза между запросами</span><span class="kv-val">${st.settings.provider_call_interval_seconds} с</span></div>
-          <div class="kv-row"><span class="kv-key">Блок 403/429</span><span class="kv-val">${st.settings.provider_block_seconds / 60} мин</span></div>
-          <div class="kv-row"><span class="kv-key">Лимит ответа</span><span class="kv-val">${Math.round(st.settings.max_response_bytes / 1_000_000 * 10) / 10} МБ</span></div>
+          <div class="kv-row"><span class="kv-key">${t("Состояние")}</span><span class="kv-val">${st.settings.scheduler_enabled ? t("включён") : t("выключен")}</span></div>
+          <div class="kv-row"><span class="kv-key">${t("Live-счёт")}</span><span class="kv-val">${fmtDur(st.settings.live_poll_seconds)}</span></div>
+          <div class="kv-row"><span class="kv-key">${t("Календарь")}</span><span class="kv-val">${fmtDur(st.settings.scheduled_poll_seconds)}</span></div>
+          <div class="kv-row"><span class="kv-key">${t("Итоги")}</span><span class="kv-val">${fmtDur(st.settings.history_poll_seconds)}</span></div>
+          <div class="kv-row"><span class="kv-key">${t("Пауза между запросами")}</span><span class="kv-val">${st.settings.provider_call_interval_seconds} ${t("с")}</span></div>
+          <div class="kv-row"><span class="kv-key">${t("Блок 403/429")}</span><span class="kv-val">${st.settings.provider_block_seconds / 60} ${t("мин")}</span></div>
+          <div class="kv-row"><span class="kv-key">${t("Лимит ответа")}</span><span class="kv-val">${Math.round(st.settings.max_response_bytes / 1_000_000 * 10) / 10} ${t("МБ")}</span></div>
         </div>
       </div>
       <div class="card span-12">
-        <h3>Сегодня в игре</h3>
+        <h3>${t("Сегодня в игре")}</h3>
         <div class="game-list">${preview}</div>
       </div>
     </div>`;
@@ -324,56 +340,62 @@ async function renderCollect() {
   const st = await api("/admin/status");
   $("#view").innerHTML = `
     <div class="toolbar card card-tight">
-      <div class="field"><label>День</label><input class="input" id="collect-day" type="date" value="${todayISO()}"></div>
-      <label class="checkbox"><input type="checkbox" id="collect-standings" checked> обновить таблицы</label>
-      <button class="btn btn-primary" id="collect-btn">Запустить сбор</button>
-      <span class="pill pill-mute" id="collect-hint">займёт ~${Math.round(st.providers.length * (st.settings.provider_call_interval_seconds * 3 + 10))} с</span>
+      <div class="field"><label>${t("День")}</label><input class="input" id="collect-day" type="date" value="${state.collectDay ?? todayISO()}"></div>
+      <label class="checkbox"><input type="checkbox" id="collect-standings" ${state.collectStandings ? "checked" : ""}> ${t("обновить таблицы")}</label>
+      <button class="btn btn-primary" id="collect-btn">${t("Запустить сбор")}</button>
+      <span class="pill pill-mute" id="collect-hint">${t("займёт ~")}${Math.round(st.providers.length * (st.settings.provider_call_interval_seconds * 3 + 10))} ${t("с")}</span>
     </div>
     <div id="collect-result"></div>
     <div class="card card-gap">
-      <h3>Состояние источников</h3>
+      <h3>${t("Состояние источников")}</h3>
       ${providerRows(st.providers)}
     </div>`;
 
+  $("#collect-day").addEventListener("change", (e) => { state.collectDay = e.target.value; });
+  $("#collect-standings").addEventListener("change", (e) => { state.collectStandings = e.target.checked; });
+
   $("#collect-btn").addEventListener("click", async () => {
+    const signal = viewRequest.signal;
     const btn = $("#collect-btn");
     const day = $("#collect-day").value || todayISO();
     const standings = $("#collect-standings").checked;
     btn.disabled = true;
-    btn.textContent = "Идёт сбор…"; // plain button text: querying a child <span> here threw TypeError and froze the button (stage-18a UI test)
+    btn.textContent = t("Идёт сбор…"); // plain button text: querying a child <span> here threw TypeError and froze the button (stage-18a UI test)
     $("#collect-result").innerHTML = skeleton(3);
     try {
       // POST — the endpoint is @router.post; a method-less fetch was a GET -> 405
       const r = await fetch(`/admin/collect?day=${encodeURIComponent(day)}&standings=${standings}`, { method: "POST" });
       if (!r.ok) throw new Error(`collect -> ${r.status}`);
       const s = await r.json();
+      if (signal.aborted) return;
       $("#collect-result").innerHTML = `
         <div class="card card-gap">
-          <h3>Результат — ${esc(s.day)}</h3>
+          <h3>${t("Результат —")} ${esc(s.day)}</h3>
           <div class="provider-row">
-            <span class="provider-name">${s.games_written} игр записано</span>
-            <span class="provider-meta">лиг: ${esc(s.leagues.join(", ")) || "—"}</span>
+            <span class="provider-name">${fmtCount("savedGames", s.games_written)}</span>
+            <span class="provider-meta">${t("лиг:")} ${esc(s.leagues.join(", ")) || "—"}</span>
           </div>
           <div class="provider-row">
-            <span class="provider-name">${s.standings_written} строк таблиц</span>
-            <span class="provider-meta">${s.warnings.length ? `<span class="err">${s.warnings.length} предупреждений</span>` : "без ошибок"}</span>
+            <span class="provider-name">${fmtCount("standingRows", s.standings_written)}</span>
+            <span class="provider-meta">${s.warnings.length ? `<span class="err">${fmtCount("warnings", s.warnings.length)}</span>` : t("без ошибок")}</span>
           </div>
-          ${s.warnings.length ? s.warnings.map((w) => `<div class="provider-row"><span class="provider-name">warning</span><span class="provider-meta"><span class="err">${esc(w)}</span></span></div>`).join("") : ""}
+          ${s.warnings.length ? s.warnings.map((w) => `<div class="provider-row"><span class="provider-name">${t("Предупреждение")}</span><span class="provider-meta"><span class="err">${esc(w)}</span></span></div>`).join("") : ""}
         </div>`;
-      toast(`Сбор завершён: ${s.games_written} игр, ${s.standings_written} строк таблиц`);
+      toast(`${t("Сбор завершён:")} ${fmtCount("games", s.games_written)}, ${fmtCount("standingRows", s.standings_written)}`);
     } catch (e) {
-      $("#collect-result").innerHTML = empty("Сбор не удался", String(e.message), "search");
+      if (signal.aborted) return;
+      $("#collect-result").innerHTML = empty(t("Сбор не удался"), String(e.message), "search");
       toast(String(e.message), true);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Запустить сбор";
+      btn.textContent = t("Запустить сбор");
     }
   });
 }
 
 // ---------------------------------------------------------------- views: games (calendar)
 
-const DOW_HEAD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+const weekDays = () => [t("Пн"), t("Вт"), t("Ср"), t("Чт"), t("Пт"), t("Сб"), t("Вс")];
 
 // Square month grid: 6 weeks × 7 days, Monday-first. Days from neighboring
 // months are rendered muted but stay clickable.
@@ -394,15 +416,15 @@ function calHTML(monthISO) {
   }
 
   return `<div class="cal-head">
-    <button class="cal-arrow" id="cal-prev" title="Предыдущий месяц" aria-label="Предыдущий месяц">
+    <button class="cal-arrow" id="cal-prev" title="${t("Предыдущий месяц")}" aria-label="${t("Предыдущий месяц")}">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
     </button>
     <span class="cal-title">${esc(monthName(monthISO))}</span>
-    <button class="cal-arrow" id="cal-next" title="Следующий месяц" aria-label="Следующий месяц">
+    <button class="cal-arrow" id="cal-next" title="${t("Следующий месяц")}" aria-label="${t("Следующий месяц")}">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
     </button>
   </div>
-  <div class="cal-dow">${DOW_HEAD.map((d) => `<span>${d}</span>`).join("")}</div>
+  <div class="cal-dow">${weekDays().map((d) => `<span>${d}</span>`).join("")}</div>
   <div class="cal-grid">${cells}</div>`;
 }
 
@@ -436,7 +458,7 @@ function renderGamesList() {
   $("#day-head").innerHTML = `
     <div class="day-head-main">
       <span class="day-head-date">${esc(fullDate(state.gamesDay))}</span>
-      <span class="pill pill-mute">${games.length} игр${liveCount ? ` · <span class="pill-live-inline">${liveCount} live</span>` : ""}</span>
+      <span class="pill pill-mute">${fmtCount("games", games.length)}${liveCount ? ` · <span class="pill-live-inline">${liveCount} ${t("в эфире")}</span>` : ""}</span>
     </div>`;
 
   // Sport filter chips — only sports present in the loaded day within the
@@ -445,15 +467,15 @@ function renderGamesList() {
   const inLeague = (g) => state.calLeague === "all" || g.league_id === state.calLeague;
   const sports = [...new Set(state.dayGames.filter(inLeague).map((g) => sportOf(g.league_id)))];
   const chips = ["all", ...sports].map((s) =>
-    `<button class="sport-chip${state.sport === s ? " is-active" : ""}" data-sport="${esc(s)}">${s === "all" ? "Все" : esc(sportLabel(s))}</button>`
+    `<button class="sport-chip${state.sport === s ? " is-active" : ""}" data-sport="${esc(s)}">${s === "all" ? t("Все") : esc(sportLabel(s))}</button>`
   ).join("");
   $("#sport-bar").innerHTML = chips;
 
   $("#games-result").innerHTML = games.length
     ? sportSections(games)
     : empty(
-      "Нет игр за этот день",
-      "В базе пусто на эту дату. Попробуйте соседний день в календаре или запустите сбор во вкладке «Сбор данных».",
+      t("Нет игр за этот день"),
+      t("В базе пусто на эту дату. Попробуйте соседний день в календаре или запустите сбор во вкладке «Сбор данных»."),
       "trophy"
     );
 }
@@ -482,12 +504,12 @@ async function renderGames(pick = {}) {
   await ensureLeagues();
   state.gamesDay = pick.day ?? state.gamesDay ?? todayISO();
   state.calMonth = monthOf(state.gamesDay);
-  state.sport = pick.sport ?? "all";
+  state.sport = pick.sport ?? state.sport;
   state.calLeague = pick.league ?? state.calLeague;
   state.dayGames = [];
 
   const leagueSelect =
-    `<option value="all"${state.calLeague === "all" ? " selected" : ""}>Все лиги</option>` +
+    `<option value="all"${state.calLeague === "all" ? " selected" : ""}>${t("Все лиги")}</option>` +
     leagueOptions(state.calLeague === "all" ? null : state.calLeague);
 
   $("#view").innerHTML = `
@@ -500,14 +522,18 @@ async function renderGames(pick = {}) {
         </button>
         <div class="cal-pop" id="cal-pop" hidden>${calHTML(state.calMonth)}</div>
       </div>
-      <div class="field cal-league"><label>Лига</label><select class="select" id="games-league">${leagueSelect}</select></div>
+      <div class="field cal-league"><label>${t("Лига")}</label><select class="select" id="games-league">${leagueSelect}</select></div>
     </div>
     <div class="day-head" id="day-head"></div>
     <div class="toolbar sport-bar" id="sport-bar"></div>
     <div id="games-result">${skeleton(4)}</div>`;
 
+  let loadId = 0;
   const reload = async () => {
+    const requestId = ++loadId;
+    const signal = viewRequest.signal;
     const games = await api(`/games/day?date=${encodeURIComponent(state.gamesDay)}`).catch(() => null);
+    if (signal.aborted || requestId !== loadId) return;
     state.dayGames = games ?? [];
     renderGamesList();
   };
@@ -571,24 +597,28 @@ async function renderTables(pick = {}) {
 
   $("#view").innerHTML = `
     <div class="toolbar card card-tight">
-      <div class="field"><label>Лига</label><select class="select" id="tables-league">${leagueOptions(league)}</select></div>
-      <span class="pill pill-mute" id="tables-season">сезон…</span>
+      <div class="field"><label>${t("Лига")}</label><select class="select" id="tables-league">${leagueOptions(league)}</select></div>
+      <span class="pill pill-mute" id="tables-season">${t("сезон…")}</span>
     </div>
     <div id="tables-result">${skeleton(6)}</div>`;
 
+  let loadId = 0;
   const reload = async () => {
+    const requestId = ++loadId;
+    const signal = viewRequest.signal;
     const lid = $("#tables-league").value;
     state.tablesLeague = lid;
     const lg = state.leagues.find((l) => l.id === lid);
     const rows = await api(`/leagues/standings?league_id=${encodeURIComponent(lid)}`).catch(() => null);
+    if (signal.aborted || requestId !== loadId) return;
     if (rows == null) {
-      $("#tables-result").innerHTML = empty("Ошибка загрузки", "API не ответил — попробуйте обновить.", "search");
+      $("#tables-result").innerHTML = empty(t("Ошибка загрузки"), t("API не ответил — попробуйте обновить."), "search");
       return;
     }
-    $("#tables-season").textContent = rows.length ? `сезон ${rows[0].season}` : "нет данных";
+    $("#tables-season").textContent = rows.length ? `${t("сезон")} ${rows[0].season}` : t("нет данных");
     $("#tables-result").innerHTML = rows.length
       ? standingsTable(rows, lg?.sport ?? "")
-      : empty("Таблица пуста", `Для «${lg?.name ?? lid}» ещё не собрано ни одной строки — запустите сбор с включёнными таблицами.`, "trophy");
+      : empty(t("Таблица пуста"), `${t("Для «")}${lg?.name ?? lid}${t("» ещё не собрано ни одной строки — запустите сбор с включёнными таблицами.")}`, "trophy");
   };
 
   $("#tables-league").addEventListener("change", reload);
@@ -597,72 +627,72 @@ async function renderTables(pick = {}) {
 
 // ---------------------------------------------------------------- views: settings
 
-const SCOPE_ROWS = [
+const scopeConfig = () => [
   {
     key: "collect_games",
-    title: "Игры и календарь",
-    desc: "Матчи всех лиг за день: расписание, live-счёт идущих, итоговые результаты.",
+    title: t("Игры и календарь"),
+    desc: t("Матчи всех лиг за день: расписание, live-счёт идущих, итоговые результаты."),
   },
   {
     key: "collect_standings",
-    title: "Турнирные таблицы",
-    desc: "Таблицы сезонов по всем лигам. Планировщик обновляет их раз в 30 минут вместе с календарём.",
+    title: t("Турнирные таблицы"),
+    desc: t("Таблицы сезонов по всем лигам. Планировщик обновляет их раз в 30 минут вместе с календарём."),
   },
   {
     key: "collect_clubs",
-    title: "Каталог клубов",
-    desc: "Отдельные карточки клубов с эмблемами — помимо клубов, которые встречаются в матчах и таблицах.",
+    title: t("Каталог клубов"),
+    desc: t("Отдельные карточки клубов с эмблемами — помимо клубов, которые встречаются в матчах и таблицах."),
   },
   {
     key: "frontend_only",
-    title: "Только по заявкам фронтенда",
-    desc: "Собирать лишь лиги, зарегистрированные фронтендом (PUT /frontend/subscriptions). Пустой список — не собирать ничего.",
+    title: t("Только по заявкам фронтенда"),
+    desc: t("Собирать лишь лиги, зарегистрированные фронтендом (PUT /frontend/subscriptions). Пустой список — не собирать ничего."),
   },
 ];
 
-const PROVIDER_ROWS = [
+const providerConfig = () => [
   {
     key: "provider_sportsru",
     name: "sportsru",
     title: "Sports.ru",
-    desc: "Календарь и таблицы: РПЛ, КХЛ, F1, UFC, теннис — основной русский источник.",
+    desc: t("Календарь и таблицы российских лиг; резервный источник в цепочке сбора."),
   },
   {
     key: "provider_championat",
     name: "championat",
     title: "Championat.com",
-    desc: "Российские лиги (футбол, хоккей, биатлон); при блоке его подхватывает ESPN.",
+    desc: t("Календарь и таблицы российских и зарубежных лиг; при блоке его подхватывает ESPN."),
   },
   {
     key: "provider_matchtv",
     name: "matchtv",
     title: "MatchTV",
-    desc: "ВХЛ, ЖХЛ, Экстракласс — календарь и live-счёт, таблицы не отдаёт.",
+    desc: t("ВХЛ, ЖХЛ, Экстракласс — календарь и live-счёт, таблицы не отдаёт."),
   },
   {
     key: "provider_espn",
     name: "espn",
     title: "ESPN",
-    desc: "Зарубежные лиги и автоматический fallback при блоке/выключении основных.",
+    desc: t("Зарубежные лиги и автоматический fallback при блоке/выключении основных."),
   },
   {
     key: "provider_premierleague",
     name: "premierleague",
     title: "Premier League (FA Cup)",
-    desc: "Кубок Англии: полная сетка по раундам, счёт и пенальти; при блоке подхватывает ESPN.",
+    desc: t("Кубок Англии: полная сетка по раундам, счёт и пенальти; при блоке подхватывает ESPN."),
   },
 ];
 
 function toggleRow(key, title, desc, on, changed) {
   const pill = on
-    ? '<span class="pill pill-ok">включён</span>'
-    : '<span class="pill pill-bad">выключено</span>';
+    ? `<span class="pill pill-ok">${t("включён")}</span>`
+    : `<span class="pill pill-bad">${t("выключено")}</span>`;
   return `<div class="setting-row">
     <label class="checkbox setting-toggle">
       <input type="checkbox" data-key="${key}" ${on ? "checked" : ""}>
       <span class="setting-title">${esc(title)}</span>
     </label>
-    <span class="setting-status">${pill}${changed ? '<span class="tag">изменено</span>' : ""}</span>
+    <span class="setting-status">${pill}${changed ? `<span class="tag">${t("изменено")}</span>` : ""}</span>
     <span class="setting-desc">${esc(desc)}</span>
   </div>`;
 }
@@ -671,43 +701,44 @@ async function renderSettings() {
   const data = await api("/admin/settings");
   const { scope, defaults, providers, retention_days, env } = data;
 
-  const scopeRows = SCOPE_ROWS.map((row) => toggleRow(row.key, row.title, row.desc, scope[row.key], scope[row.key] !== defaults[row.key])).join("");
-  const providerRows = PROVIDER_ROWS.map((row) => {
+  const scopeRows = scopeConfig().map((row) => toggleRow(row.key, row.title, row.desc, scope[row.key], scope[row.key] !== defaults[row.key])).join("");
+  const providerRows = providerConfig().map((row) => {
     const on = providers[row.name] ?? true;
     return toggleRow(row.key, row.title, row.desc, on, !on); // off = changed from default
   }).join("");
 
   $("#view").innerHTML = `
     <div class="card">
-      <h3>Объём сбора <span class="setting-note">переключатели работают сразу — планировщик и ручной сбор их учитывают</span></h3>
+      <h3>${t("Объём сбора")} <span class="setting-note">${t("переключатели работают сразу — планировщик и ручной сбор их учитывают")}</span></h3>
       <div id="scope-rows">${scopeRows}</div>
       <div class="setting-row retention-row">
-        <label class="setting-title" for="retention-input">Хранить историю</label>
+        <label class="setting-title" for="retention-input">${t("Хранить историю")}</label>
         <input type="number" id="retention-input" data-retention min="1" max="365" step="1" value="${retention_days}">
-        <span class="setting-desc">Итоговые матчи младше этого окна (по умолчанию 14 дней) не удаляются; старше — вычищаются планировщиком. ${retention_days !== 14 ? '<span class="tag">изменено</span>' : ""}</span>
+        <span class="setting-desc">${t("Итоговые матчи младше этого окна (по умолчанию 14 дней) не удаляются; старше — вычищаются планировщиком.")} ${retention_days !== 14 ? `<span class="tag">${t("изменено")}</span>` : ""}</span>
       </div>
     </div>
     <div class="card card-gap">
-      <h3>Источники <span class="setting-note">выключение источника останавливает его сбор; его лиги уходят следующему в цепочке</span></h3>
+      <h3>${t("Источники")} <span class="setting-note">${t("выключение источника останавливает его сбор; его лиги уходят следующему в цепочке")}</span></h3>
       <div id="provider-rows">${providerRows}</div>
     </div>
     <div class="card card-gap">
-      <h3>Темп и вежливость <span class="setting-note">задаётся в .env, изменение — только с рестартом</span></h3>
-      <div class="provider-row"><span class="provider-name">Планировщик</span>
-        <span class="provider-meta">${env.scheduler_enabled ? "включён" : "выключен"}</span></div>
-      <div class="provider-row"><span class="provider-name">Cadence</span>
-        <span class="provider-meta">live ${env.live_poll_seconds} c · scheduled ${env.scheduled_poll_seconds} c · history ${env.history_poll_seconds} c</span></div>
-      <div class="provider-row"><span class="provider-name">Интервал вызова провайдера</span>
-        <span class="provider-meta">${env.provider_call_interval_seconds} с</span></div>
-      <div class="provider-row"><span class="provider-name">Блок после 403/429</span>
-        <span class="provider-meta">${env.provider_block_seconds / 60} мин</span></div>
-      <div class="provider-row"><span class="provider-name">Таймаут HTTP / лимит ответа</span>
-        <span class="provider-meta">${env.http_timeout_seconds} с / ${Math.round(env.max_response_bytes / 1_000_000 * 10) / 10} МБ</span></div>
-      <div class="provider-row"><span class="provider-name">Активные провайдеры</span>
+      <h3>${t("Темп и вежливость")} <span class="setting-note">${t("задаётся в .env, изменение — только с рестартом")}</span></h3>
+      <div class="provider-row"><span class="provider-name">${t("Планировщик")}</span>
+        <span class="provider-meta">${env.scheduler_enabled ? t("включён") : t("выключен")}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Интервалы")}</span>
+        <span class="provider-meta">${fmtDur(env.live_poll_seconds)} · ${fmtDur(env.scheduled_poll_seconds)} · ${fmtDur(env.history_poll_seconds)}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Интервал вызова провайдера")}</span>
+        <span class="provider-meta">${env.provider_call_interval_seconds} ${t("с")}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Блок после 403/429")}</span>
+        <span class="provider-meta">${env.provider_block_seconds / 60} ${t("мин")}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Таймаут HTTP / лимит ответа")}</span>
+        <span class="provider-meta">${env.http_timeout_seconds} ${t("с")} / ${Math.round(env.max_response_bytes / 1_000_000 * 10) / 10} ${t("МБ")}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Активные провайдеры")}</span>
         <span class="provider-meta">${esc(env.enabled_providers.join(", "))}</span></div>
     </div>`;
 
   const saveSetting = async (input, label) => {
+    const signal = viewRequest.signal;
     const body = input.dataset.key
       ? { [input.dataset.key]: input.checked }
       : { retention_days: Math.max(1, Math.min(365, Number(input.value) || 14)) };
@@ -718,11 +749,13 @@ async function renderSettings() {
         body: JSON.stringify(body),
       });
       if (!r.ok) throw new Error(`settings -> ${r.status}`);
-      const tail = input.dataset.key ? (input.checked ? "включено" : "выключено") : `хранить ${body.retention_days} дн.`;
-      toast(`${label}: ${tail} — сохранено`);
+      if (signal.aborted) return;
+      const tail = input.dataset.key ? (input.checked ? t("включено") : t("выключено")) : `${t("хранить")} ${fmtCount("days", body.retention_days)}`;
+      toast(`${label}: ${tail} ${t("— сохранено")}`);
       // re-render so pills/"изменено" tags stay honest
       await renderSettings();
     } catch (err) {
+      if (signal.aborted) return;
       toast(String(err.message), true);
       await renderSettings(); // snap the control back to the server truth
     }
@@ -732,124 +765,124 @@ async function renderSettings() {
     el.addEventListener("change", (e) => {
       const input = e.target.closest("input[data-key], input[data-retention]");
       if (!input) return;
-      const label = labels.find((l) => l.key === input.dataset.key)?.title ?? "История";
+      const label = labels.find((l) => l.key === input.dataset.key)?.title ?? t("История");
       saveSetting(input, label);
     });
   };
-  wire($("#scope-rows"), SCOPE_ROWS);
-  wire($("#provider-rows"), PROVIDER_ROWS);
+  wire($("#scope-rows"), scopeConfig());
+  wire($("#provider-rows"), providerConfig());
   wire($("#retention-input").closest(".setting-row"), [{ key: "retention_days" }]);
 }
 
 // ---------------------------------------------------------------- views: api (documentation)
 
-const ENDPOINTS = [
+const endpoints = () => [
   {
     method: "GET", path: "/health",
-    desc: "Жив ли сервер и база, какие провайдеры активны.",
+    desc: t("Жив ли сервер и база, какие провайдеры активны."),
     params: [],
     example: { status: "ok", db_ok: true, providers: ["sportsru", "championat"] },
   },
   {
     method: "GET", path: "/leagues",
-    desc: "Каталог лиг: id, название, вид спорта, страны, флаги отображения.",
+    desc: t("Каталог лиг: id, название, вид спорта, страны, флаги отображения."),
     params: [],
-    example: [{ id: "hockey/khl", name: "КХЛ", sport: "hockey", group: "Hockey", countries: ["ru", "by"], on_by_default: true }],
+    example: [{ id: "hockey/khl", name: t("КХЛ"), sport: "hockey", group: "Hockey", countries: ["ru", "by"], on_by_default: true }],
   },
   {
     method: "GET", path: "/leagues/games",
-    desc: "Игры одной лиги за один день. Обе даты обязательны.",
+    desc: t("Игры одной лиги за один день. Параметры league_id и date обязательны."),
     params: [
-      { name: "league_id", desc: "id лиги из /leagues, напр. hockey/khl" },
-      { name: "date", desc: "день YYYY-MM-DD (UTC)" },
+      { name: "league_id", desc: t("id лиги из /leagues, напр. hockey/khl") },
+      { name: "date", desc: t("день YYYY-MM-DD (UTC)") },
     ],
     example: [{
-      id: "championat:hockey:4242", league_id: "hockey/khl", league_name: "КХЛ",
+      id: "championat:hockey:4242", league_id: "hockey/khl", league_name: t("КХЛ"),
       source: "championat", start_ms: 1765918800000, state: "post",
-      home: { name: "ЦСКА", score: "5", winner: true }, away: { name: "Ак Барс", score: "3" },
+      home: { name: t("ЦСКА"), score: "5", winner: true }, away: { name: t("Ак Барс"), score: "3" },
       winner: "home",
     }],
   },
   {
     method: "GET", path: "/games/day",
-    desc: "Все игры дня по всем лигам — источник для календаря.",
-    params: [{ name: "date", desc: "день YYYY-MM-DD (UTC)" }],
-    example: "— тот же формат списка игр, что и у /leagues/games, но без фильтра по лиге",
+    desc: t("Все игры дня по всем лигам — источник для календаря."),
+    params: [{ name: "date", desc: t("день YYYY-MM-DD (UTC)") }],
+    example: t("— тот же формат списка игр, что и у /leagues/games, но без фильтра по лиге"),
   },
   {
     method: "GET", path: "/leagues/standings",
-    desc: "Турнирная таблица лиги. Без season — последний собранный сезон.",
+    desc: t("Турнирная таблица лиги. Без season — последний собранный сезон."),
     params: [
-      { name: "league_id", desc: "id лиги" },
-      { name: "season", desc: "необязательно, напр. 2026/2027; пусто = последний" },
+      { name: "league_id", desc: t("id лиги") },
+      { name: "season", desc: t("необязательно, напр. 2026/2027; пусто = последний") },
     ],
     example: [{
       league_id: "hockey/khl", season: "2026/2027", position: 1, club_id: "club-111",
-      club_name: "ЦСКА", logo_url: "https://…", played: 30, won: 22, drawn: 0, lost: 8,
-      points: 62, goals_for: 150, goals_against: 120, conference: "Западная конференция",
+      club_name: t("ЦСКА"), logo_url: "https://…", played: 30, won: 22, drawn: 0, lost: 8,
+      points: 62, goals_for: 150, goals_against: 120, conference: t("Западная конференция"),
     }],
   },
   {
     method: "GET", path: "/clubs",
-    desc: "Клубы с эмблемами (имена, сокращения, logo_url). Сортировка по имени.",
-    params: [{ name: "limit", desc: "сколько вернуть, по умолчанию 200, максимум 1000" }],
-    example: [{ id: "club-111", name: "ЦСКА", short_name: "ЦСКА", logo_url: "https://…" }],
+    desc: t("Клубы с эмблемами (имена, сокращения, logo_url). Сортировка по имени."),
+    params: [{ name: "limit", desc: t("сколько вернуть, по умолчанию 200, максимум 1000") }],
+    example: [{ id: "club-111", name: t("ЦСКА"), short_name: t("ЦСКА"), logo_url: "https://…" }],
   },
   {
     method: "GET", path: "/clubs/{club_id}",
-    desc: "Один клуб по id. 404, если не найден.",
+    desc: t("Один клуб по id. 404, если не найден."),
     params: [],
-    example: { id: "club-111", name: "ЦСКА", short_name: "ЦСКА", logo_url: "https://…" },
+    example: { id: "club-111", name: t("ЦСКА"), short_name: t("ЦСКА"), logo_url: "https://…" },
   },
   {
     method: "GET", path: "/games/{game_id}",
-    desc: "Одна игра по id вида <provider>:<sport>:<id>.",
+    desc: t("Одна игра по id вида <provider>:<sport>:<id>."),
     params: [],
-    example: { id: "championat:hockey:4242", league_id: "hockey/khl", state: "post", home: { name: "ЦСКА", score: "5" }, away: { name: "Ак Барс", score: "3" } },
+    example: { id: "championat:hockey:4242", league_id: "hockey/khl", state: "post", home: { name: t("ЦСКА"), score: "5" }, away: { name: t("Ак Барс"), score: "3" } },
   },
   {
     method: "POST", path: "/admin/collect",
-    desc: "Ручной запуск сбора. Провайдеры дёргаются только отсюда и от планировщика.",
+    desc: t("Ручной запуск сбора. Провайдеры дёргаются только отсюда и от планировщика."),
     params: [
-      { name: "day", desc: "необязательно YYYY-MM-DD; пусто = сегодня" },
-      { name: "standings", desc: "необязательно true/false; пусто = следовать настройке «Турнирные таблицы»" },
+      { name: "day", desc: t("необязательно YYYY-MM-DD; пусто = сегодня") },
+      { name: "standings", desc: t("необязательно true/false; пусто = следовать настройке «Турнирные таблицы»") },
     ],
     example: { day: "2026-12-16", leagues: ["hockey/khl", "soccer/rus.1"], games_written: 26, standings_written: 536, warnings: [] },
   },
   {
     method: "GET", path: "/admin/status",
-    desc: "Снимок для дашборда: счётчики БД, состояние провайдеров, настройки.",
+    desc: t("Снимок для дашборда: счётчики БД, состояние провайдеров, настройки."),
     params: [],
     example: { status: "ok", db_ok: true, games: 47, clubs: 517, standings_rows: 298, providers: ["…"], settings: { live_poll_seconds: 60 } },
   },
   {
     method: "GET", path: "/admin/settings",
-    desc: "Runtime-настройки: объём сбора, вкл/выкл источников, окно хранения истории + read-only сводка из .env.",
+    desc: t("Runtime-настройки: объём сбора, вкл/выкл источников, окно хранения истории + read-only сводка из .env."),
     params: [],
     example: { scope: { collect_games: true, collect_standings: true, collect_clubs: true, frontend_only: false }, providers: { sportsru: true, espn: true }, retention_days: 14, defaults: { "…": true }, env: { "…": "…" } },
   },
   {
     method: "PUT", path: "/admin/settings",
-    desc: "Переключить объём сбора, источники (provider_sportsru и т.п.), frontend_only и retention_days. Пустые поля не трогаются.",
+    desc: t("Переключить объём сбора, источники (provider_sportsru и т.п.), frontend_only и retention_days. Пустые поля не трогаются."),
     params: [],
     example: { collect_standings: false, provider_matchtv: true, retention_days: 30 },
   },
   {
     method: "GET", path: "/frontend/subscriptions",
-    desc: "Какие лиги зарегистрировал фронтенд и включён ли режим «только по заявкам». Для фронтенда: собираются только эти лиги.",
+    desc: t("Какие лиги зарегистрировал фронтенд и включён ли режим «только по заявкам». Для фронтенда: собираются только эти лиги."),
     params: [],
     example: { league_ids: ["soccer/eng.1", "hockey/khl"], frontend_only: true },
   },
   {
     method: "PUT", path: "/frontend/subscriptions",
-    desc: "Зарегистрировать список нужных фронтенду лиг (полная замена). Неизвестные id — 400.",
+    desc: t("Зарегистрировать список нужных фронтенду лиг (полная замена). Неизвестные id — 400."),
     params: [],
     example: { league_ids: ["soccer/eng.1", "hockey/khl"] },
   },
 ];
 
 function renderApi() {
-  const cards = ENDPOINTS.map((e) => {
+  const cards = endpoints().map((e) => {
     const params = e.params.length
       ? `<div class="api-params">${e.params.map((p) =>
           `<div class="api-param"><code>${esc(p.name)}</code><span>${esc(p.desc)}</span></div>`
@@ -871,29 +904,29 @@ function renderApi() {
 
   $("#view").innerHTML = `
     <div class="card">
-      <h3>Как подключить фронтенд</h3>
+      <h3>${t("Как подключить фронтенд")}</h3>
       <div class="api-steps">
-        <div class="api-step"><span class="api-step-n">1</span><span>Поднимите бэкенд: <code class="inline">uvicorn app.main:app --host 0.0.0.0 --port 8000</code>. База и каталог лиг инициализируются сами.</span></div>
-        <div class="api-step"><span class="api-step-n">2</span><span>Все ответы — UTF-8 JSON. Авторизации нет, <b>CORS открыт</b>: любой origin может читать данные (см. настройку middleware в <code class="inline">app/main.py</code>).</span></div>
-        <div class="api-step"><span class="api-step-n">3</span><span>Фронтенд просто делает GET-запросы. Провайдеры на запросы не дёргаются: бэкенд сам обновляет базу по расписанию (live-счёт — раз в минуту), поэтому эндпоинты быстрые.</span></div>
-        <div class="api-step"><span class="api-step-n">4</span><span>Язык данных: <code class="inline">?lang=ru</code> — русские названия лиг, клубов и live-статусов. Без параметра или с любым другим значением (<code class="inline">en</code>, <code class="inline">de</code>, …) — английский; он по умолчанию. Работает у всех читающих эндпоинтов.</span></div>
-        <div class="api-step"><span class="api-step-n">5</span><span>Интерактивная схема и «попробовать»: <code class="inline">/docs</code> (Swagger UI), <code class="inline">/redoc</code>, <code class="inline">/openapi.json</code>.</span></div>
+        <div class="api-step"><span class="api-step-n">1</span><span>${t("Поднимите бэкенд:")} <code class="inline">uvicorn app.main:app --host 0.0.0.0 --port 8000</code>${t(". База и каталог лиг инициализируются сами.")}</span></div>
+        <div class="api-step"><span class="api-step-n">2</span><span>${t("Все ответы — UTF-8 JSON. Авторизации нет,")} <b>${t("CORS открыт")}</b>${t(": любой origin может читать данные (см. настройку middleware в")} <code class="inline">app/main.py</code>).</span></div>
+        <div class="api-step"><span class="api-step-n">3</span><span>${t("Фронтенд просто делает GET-запросы. Провайдеры на запросы не дёргаются: бэкенд сам обновляет базу по расписанию (live-счёт — раз в минуту), поэтому эндпоинты быстрые.")}</span></div>
+        <div class="api-step"><span class="api-step-n">4</span><span>${t("Язык данных:")} <code class="inline">?lang=ru</code> ${t("— русские названия лиг, клубов и live-статусов. Без параметра или с любым другим значением (")}<code class="inline">en</code>, <code class="inline">de</code>, …${t(") — английский; он по умолчанию. Работает у всех читающих эндпоинтов.")}</span></div>
+        <div class="api-step"><span class="api-step-n">5</span><span>${t("Интерактивная схема и «попробовать»:")} <code class="inline">/docs</code> (Swagger UI), <code class="inline">/redoc</code>, <code class="inline">/openapi.json</code>.</span></div>
       </div>
-      <pre class="code">${esc(`// сегодняшние игры для календаря (английские названия по умолчанию)
+      <pre class="code">${esc(`// ${t("сегодняшние игры для календаря (английские названия по умолчанию)")}
 const games = await fetch("http://<host>:8000/games/day?date=" + todayISO()).then(r => r.json());
 
-// то же самое по-русски
+// ${t("то же самое по-русски")}
 const gamesRu = await fetch("http://<host>:8000/games/day?date=" + todayISO() + "&lang=ru").then(r => r.json());
 
-// турнирная таблица КХЛ (последний сезон)
+// ${t("турнирная таблица КХЛ (последний сезон)")}
 const table = await fetch("http://<host>:8000/leagues/standings?league_id=hockey%2Fkhl").then(r => r.json());`)}</pre>
     </div>
     <div class="card card-gap">
-      <h3>Рекомендуемый опрос</h3>
-      <div class="provider-row"><span class="provider-name">Игры дня (live-счёт)</span><span class="provider-meta">GET /games/day — раз в 1–5 минут</span></div>
-      <div class="provider-row"><span class="provider-name">Календарь на завтра</span><span class="provider-meta">GET /games/day?date=завтра — раз в час</span></div>
-      <div class="provider-row"><span class="provider-name">Таблицы</span><span class="provider-meta">GET /leagues/standings — раз за сессию экрана</span></div>
-      <div class="provider-row"><span class="provider-name">Эмблемы клубов</span><span class="provider-meta">GET /clubs — закэшировать при старте приложения</span></div>
+      <h3>${t("Рекомендуемый опрос")}</h3>
+      <div class="provider-row"><span class="provider-name">${t("Игры дня (live-счёт)")}</span><span class="provider-meta">GET /games/day ${t("— раз в 1–5 минут")}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Календарь на завтра")}</span><span class="provider-meta">GET /games/day?date=${t("завтра — раз в час")}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Таблицы")}</span><span class="provider-meta">GET /leagues/standings ${t("— раз за сессию экрана")}</span></div>
+      <div class="provider-row"><span class="provider-name">${t("Эмблемы клубов")}</span><span class="provider-meta">GET /clubs ${t("— закэшировать при старте приложения")}</span></div>
     </div>
     <div class="api-list">${cards}</div>`;
 }
@@ -910,14 +943,17 @@ const RENDERERS = {
 };
 
 async function render(view) {
-  const [title, sub] = VIEW_META[view];
+  viewRequest.abort();
+  viewRequest = new AbortController();
+  const [title, sub] = viewMeta()[view];
   $("#view-title").textContent = title;
   $("#view-sub").textContent = sub;
   $("#view").innerHTML = skeleton(4);
   try {
     await RENDERERS[view]();
   } catch (e) {
-    $("#view").innerHTML = empty("Страница не загрузилась", String(e.message), "search");
+    if (e.name === "AbortError") return;
+    $("#view").innerHTML = empty(t("Страница не загрузилась"), String(e.message), "search");
     toast(String(e.message), true);
   }
 }
@@ -928,6 +964,30 @@ function setView(view) {
     btn.classList.toggle("is-active", btn.dataset.view === view);
   }
   render(view);
+}
+
+
+function syncConnection() {
+  const st = state.connection;
+  const ok = st?.status === "ok" && st.db_ok;
+  $("#foot-dot").className = "foot-dot " + (st === undefined ? "" : ok ? "is-ok" : "is-bad");
+  const n = st?.settings.enabled_providers.length ?? 0;
+  $("#foot-status").textContent = st === undefined ? t("Проверка связи…")
+    : st === null ? t("сервер недоступен")
+    : ok ? `${fmtCount("providers", n)}`
+    : t("проблемы с базой данных");
+  $("#foot-status").title = st?.settings.enabled_providers.join(", ") ?? "";
+}
+
+async function refreshConnection() {
+  try {
+    const r = await fetch("/admin/status");
+    if (!r.ok) throw new Error(String(r.status));
+    state.connection = await r.json();
+  } catch {
+    state.connection = null;
+  }
+  syncConnection();
 }
 
 async function boot() {
@@ -942,20 +1002,7 @@ async function boot() {
   });
   syncLangButtons();
 
-  try {
-    const st = await api("/admin/status");
-    const ok = st.status === "ok" && st.db_ok;
-    $("#foot-dot").className = "foot-dot " + (ok ? "is-ok" : "is-bad");
-    const n = st.settings.enabled_providers.length;
-    // compact count — the full list lives in the tooltip
-    $("#foot-status").textContent = ok
-      ? `${n} ${plural(n, "источник", "источника", "источников")}`
-      : "проблемы с базой данных";
-    $("#foot-status").title = st.settings.enabled_providers.join(", ");
-  } catch {
-    $("#foot-dot").className = "foot-dot is-bad";
-    $("#foot-status").textContent = "сервер недоступен";
-  }
+  refreshConnection();
   setView("overview");
 }
 

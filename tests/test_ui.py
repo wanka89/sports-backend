@@ -87,6 +87,13 @@ def test_static_files_served(tmp_path, monkeypatch):
         assert 'method: "POST"' in js.text
         assert "/admin/collect?day=" in js.text
 
+        # The message catalog must be served before the UI executes.
+        messages = client.get("/i18n.js")
+        assert messages.status_code == 200
+        assert "function t(" in messages.text
+        assert r.text.index('src="/i18n.js"') < r.text.index('src="/app.js"')
+
+
 
 def test_admin_status(tmp_path, monkeypatch):
     _seed(tmp_path, monkeypatch)

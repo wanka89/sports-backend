@@ -128,7 +128,7 @@ def _resolve_club(session: Session, side: SideRecord,
 
     Lookup chain, first hit wins (stage 20a):
 
-    1. exact provider identity ``(provider, provider_id)``;
+    1. sport-scoped provider identity ``(provider, sport:provider_id)``;
     2. a registered :class:`ClubAlias` in the same sport — the source name or
        its Russian translation, so cross-language feeds merge;
     3. an existing club in the sport whose normalised name matches.
@@ -138,8 +138,17 @@ def _resolve_club(session: Session, side: SideRecord,
     ``league_id`` (standalone club records) there is no sport scope and the
     legacy ``provider:provider_id`` key is used instead — no merge happens.
     """
-    provider_id = side.provider_id or side.name.strip().lower()
+    raw_id = side.provider_id or side.name.strip().lower()
+    sport = _sport_of(league_id)
+    # Provider team ids (notably ESPN's numeric ids) are unique only within
+    # a sport. Qualify new identities without changing the existing DB schema.
+    provider_id = f"{sport}:{raw_id}" if sport else raw_id
     identity_key = (side.provider, provider_id)
+    if not sport and cache is not None:
+        matches = {club_id for (provider, key), club_id in cache.by_identity.items()
+                   if provider == side.provider and key.partition(":")[2] == raw_id}
+        if len(matches) == 1:
+            return matches.pop()  # artwork row for a club seen in this batch
     if cache is not None and identity_key in cache.by_identity:
         return cache.by_identity[identity_key]
 
@@ -148,6 +157,28 @@ def _resolve_club(session: Session, side: SideRecord,
         .filter_by(provider=side.provider, provider_id=provider_id)
         .one_or_none()
     )
+    if identity is None and sport:
+        # Lazily adopt a legacy unqualified row only when it belongs to this
+        # sport. A colliding id in another sport must resolve by its own name.
+        legacy = (session.query(models.ClubIdentity)
+                  .filter_by(provider=side.provider, provider_id=raw_id).one_or_none())
+        if legacy is not None:
+            owner = session.get(models.Club, legacy.club_id)
+            if owner is not None and owner.sport == sport:
+                legacy.provider_id = provider_id
+                identity = legacy
+    elif identity is None and not sport:
+        # Standalone artwork has no league id. Reuse an unambiguous scoped
+        # identity, but never choose arbitrarily between different sports.
+        candidates = [
+            row for row in session.query(models.ClubIdentity).filter_by(provider=side.provider)
+            if row.provider_id.partition(":")[2] == raw_id
+        ]
+        if len(candidates) > 1:
+            candidates = [row for row in candidates
+                          if _normalize_name(row.provider_name or "") == _normalize_name(side.name)]
+        if len(candidates) == 1:
+            identity = candidates[0]
     if identity is not None:
         identity.provider_name = side.name or identity.provider_name
         identity.logo_url = side.logo_url or identity.logo_url
@@ -158,7 +189,6 @@ def _resolve_club(session: Session, side: SideRecord,
             cache.by_identity[identity_key] = identity.club_id
         return identity.club_id
 
-    sport = _sport_of(league_id)
     norm = _normalize_name(side.name) if sport and side.name else ""
     merge_key = (sport, norm) if sport and norm else None
 

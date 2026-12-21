@@ -9,6 +9,7 @@ with static dictionaries and turns the bridge into one idempotent pass:
   logo + Wikipedia link count (``scripts/extract_football_ru.py``);
 - ``club_names_hockey.json`` — Wikidata Q4498974 (ice hockey club) ru/en
   labels + P154/P18 logos + sitelink count (``scripts/extract_hockey_wikidata.py``);
+- ``club_names_extra.json`` — sport-scoped reviewed additions with source URLs;
 - ``CLUB_RU`` (``espn_localize``) — the ESPN translation table, reverse-indexed
   as a secondary source.
 
@@ -22,7 +23,7 @@ Snapshots outrank CLUB_RU, which fills the gaps per sport (it covers
 Western clubs the RU/KZ/BLR snapshots don't).
 
 ``enrich_clubs`` runs after every collection pass (see ``services/collector``)
-and, per club, at most does three things:
+and, per club, does the following:
 
 1. a Russian ``name`` becomes its English canonical name — dictionary hit, or
    machine transliteration when the dictionary misses (marked approximate);
@@ -32,7 +33,8 @@ and, per club, at most does three things:
 3. a missing logo is filled — from the curated id map first, then the
    snapshots' Commons URLs.
 
-The pass is idempotent: renamed clubs are no longer Cyrillic, filled fields
+Previously generated names upgrade when a reviewed dictionary entry arrives.
+The pass is idempotent: canonical names match the dictionaries, filled fields
 stay filled, so a second run changes nothing. Club **ids never change** — the
 canonical ``sport/slug`` key from stage 20a is untouched.
 """
@@ -91,7 +93,8 @@ def _index() -> tuple[dict[str, _Snap], _Snap]:
     under all its normalized spellings (``_keys``), so decorated or
     Kazakh-lettered rows match bare feed names.
     """
-    sports = {sport for _, sport in _SNAPSHOTS} | set(_EXTRA_RU)
+    curated = _load("club_names_extra.json")
+    sports = {sport for _, sport in _SNAPSHOTS} | set(_EXTRA_RU) | {c["sport"] for c in curated}
     per_sport: dict[str, _Snap] = {sport: ({}, {}, {}) for sport in sports}
     merged: _Snap = ({}, {}, {})
     for fname, sport in _SNAPSHOTS:
@@ -134,6 +137,13 @@ def _index() -> tuple[dict[str, _Snap], _Snap]:
         for s in per_sport.values():
             _offer(s[0], normalize_name(ru), (0, 0, en))
             _offer(s[1], normalize_name(en), (0, 0, ru))
+    # Reviewed additions are bidirectional and sport-scoped. Exact feed forms
+    # are indexed without stripping city markers, which can distinguish namesakes.
+    for club in curated:
+        own = per_sport[club["sport"]]
+        for table in (own, merged):
+            _offer(table[0], normalize_name(club["ru"]), (2, 0, club["en"]))
+            _offer(table[1], normalize_name(club["en"]), (2, 0, club["ru"]))
     return per_sport, merged
 
 
@@ -463,6 +473,24 @@ def enrich_clubs(session: Session) -> int:
             else:
                 # dictionary miss: transliterate, marked approximate
                 club.name = _machine_en(old)
+
+        # Revisit generated names when reviewed dictionary entries arrive.
+        # Provenance of the exact current English alias distinguishes our
+        # earlier snapshot choices from custom/provider-supplied names.
+        elif club.name_ru:
+            en = lookup_en(club.name_ru, sport)
+            if en and en != club.name:
+                generated = club.name == _machine_en(club.name_ru) or (
+                    session.query(models.ClubAlias.id)
+                    .filter_by(club_id=club.id, sport=sport, alias=normalize_name(club.name))
+                    .filter(models.ClubAlias.source.in_((_SOURCE, _SOURCE_TRANSLIT)))
+                    .first() is not None
+                )
+                if generated:
+                    _register_alias(session, sport, club, normalize_name(club.name), "en",
+                                    _SOURCE_TRANSLIT)
+                    club.name = en
+                    _register_alias(session, sport, club, normalize_name(en), "en", _SOURCE)
 
         # 2. missing Russian name (EN-named clubs the dictionaries missed)
         if club.name_ru is None:

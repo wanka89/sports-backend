@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.core import models
-from app.core.espn_localize import conference_ru, status_text_ru
+from app.core.espn_localize import (
+    conference_en,
+    conference_ru,
+    division_en,
+    division_ru,
+    status_text_en,
+    status_text_ru,
+)
 from app.core.leagues import CATALOG
 from app.core.schemas import (
     ClubOut,
@@ -84,8 +91,8 @@ def _game_out(session: Session, game: models.Game, ru: bool) -> GameOut:
     # otherwise the stored title (event-style leagues, half-filled sides)
     title = f"{hn} — {an}" if hn and an else (game.title or "")
     status = game.status_text
-    if ru and status and league is not None:
-        status = status_text_ru(status, league.sport)  # "P3, 12:34" -> "3-й период, 12:34"
+    if status and league is not None:
+        status = status_text_ru(status, league.sport) if ru else status_text_en(status, league.sport)
     return GameOut(
         id=game.id, league_id=game.league_id,
         league_name=_league_name(league, ru) or game.league_id,
@@ -206,14 +213,15 @@ def league_standings(
     out = []
     for r in rows:
         name, _, logo = _club_name(session, r.club_id, ru)
-        conference = conference_ru(r.conference) if (ru and r.conference) else r.conference
+        conference = conference_ru(r.conference) if ru else conference_en(r.conference)
         out.append(
             StandingOut(
                 league_id=r.league_id, season=r.season, position=r.position,
                 club_id=r.club_id, club_name=name or "", logo_url=logo,
                 played=r.played, won=r.won, drawn=r.drawn, lost=r.lost, points=r.points,
                 goals_for=r.goals_for, goals_against=r.goals_against,
-                conference=conference, division=r.division, division_rank=r.division_rank,
+                conference=conference, division=division_ru(r.division) if ru else division_en(r.division),
+                division_rank=r.division_rank,
             )
         )
     return out
