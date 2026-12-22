@@ -117,6 +117,10 @@ const ICON = {
   search: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
   trophy: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v6a6 6 0 0 1-12 0Z"/><path d="M12 8v6"/><path d="M8 14h8v3a5 5 0 0 1-8 0Z" transform="translate(0 0)"/><path d="M6 20h12"/></svg>',
   server: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/></svg>',
+  chevL: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
+  chevR: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  pause: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>',
+  play: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.54.84l11.3-7.2a1 1 0 0 0 0-1.68L8.54 3.96A1 1 0 0 0 7 4.8Z"/></svg>',
 };
 
 function skeleton(n) {
@@ -143,7 +147,6 @@ const state = {
   leagues: null,        // cached /leagues
   status: null,         // cached /admin/status
   gamesDay: null,       // selected day in the calendar
-  calMonth: null,       // month shown in the popover calendar (YYYY-MM-01)
   sport: "all",         // sport filter in the calendar
   calLeague: "all",     // league filter in the calendar ("all" = every league)
   dayGames: [],         // last loaded day's games
@@ -151,6 +154,166 @@ const state = {
   collectStandings: true,
   tablesLeague: null,   // last selected league in the tables view
 };
+
+// ---------------------------------------------------------------- shared date picker
+//
+// Every place that picks a date uses the same month popover (stage 28, the
+// note on the plan: «выезжающий календарь везде, где можно выбирать дату»):
+// markup from datePickerHTML(id, dayISO), state via mountDatePicker, day
+// changes via setPickerDay/shiftPickerDay. The document-level listeners at
+// the bottom of this section are registered once and dispatch to whichever
+// picker is mounted — render() clears Pickers on every view change.
+
+const Pickers = {};
+
+function datePickerHTML(id, dayISO) {
+  return `<div class="date-picker">
+    <button class="date-btn" id="${id}-btn" aria-expanded="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 4v-2"/><path d="M16 4v-2"/></svg>
+      <span id="${id}-label">${esc(fullDate(dayISO))}</span>
+      <svg class="caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="cal-pop" id="${id}-pop" hidden></div>
+  </div>`;
+}
+
+function mountDatePicker(id, dayISO, onPick) {
+  Pickers[id] = { month: monthOf(dayISO), selected: dayISO, onPick };
+}
+
+function renderPicker(id) {
+  const p = Pickers[id];
+  const pop = $("#" + id + "-pop");
+  if (p && pop) pop.innerHTML = calHTML(p.month, p.selected);
+}
+
+function openPicker(id) {
+  closeAllPickers();
+  const pop = $("#" + id + "-pop");
+  if (!pop) return;
+  renderPicker(id);
+  pop.hidden = false;
+  $("#" + id + "-btn")?.setAttribute("aria-expanded", "true");
+}
+
+function closePicker(id) {
+  const pop = $("#" + id + "-pop");
+  if (!pop) return;
+  pop.hidden = true;
+  $("#" + id + "-btn")?.setAttribute("aria-expanded", "false");
+}
+
+function closeAllPickers() {
+  for (const id of Object.keys(Pickers)) closePicker(id);
+}
+
+// Single entry point for day changes (popup pick, arrows, hotkeys, «Сегодня»):
+// updates label + popup and calls the view's onPick.
+function setPickerDay(id, iso) {
+  const p = Pickers[id];
+  if (!p) return;
+  p.selected = iso;
+  p.month = monthOf(iso);
+  const label = $("#" + id + "-label");
+  if (label) label.textContent = fullDate(iso);
+  renderPicker(id);
+  p.onPick(iso);
+}
+
+const shiftPickerDay = (id, days) => {
+  const p = Pickers[id];
+  if (p) setPickerDay(id, shiftISO(p.selected, days));
+};
+
+// Delegated popover wiring — one set of document listeners for every picker
+// (the old per-view listeners leaked on each re-render).
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".date-btn");
+  if (btn) {
+    const id = btn.id.replace(/-btn$/, "");
+    const pop = $("#" + id + "-pop");
+    if (pop) (pop.hidden ? openPicker : closePicker)(id);
+    return;
+  }
+  const pop = e.target.closest(".cal-pop");
+  if (pop) {
+    const id = pop.id.replace(/-pop$/, "");
+    const arrow = e.target.closest(".cal-arrow");
+    if (arrow) {
+      const p = Pickers[id];
+      if (p) {
+        p.month = shiftMonth(p.month, arrow.classList.contains("cal-prev") ? -1 : 1);
+        renderPicker(id);
+      }
+      return;
+    }
+    const cell = e.target.closest(".cal-cell");
+    if (!cell) return;
+    setPickerDay(id, cell.dataset.day);
+    closePicker(id);
+    return;
+  }
+  if (!e.target.closest(".date-picker")) closeAllPickers();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeAllPickers(); return; }
+  // [ / ] shift the games-view day (stage 28); never while typing/selecting.
+  if (state.view !== "games" || !Pickers["date"] || e.target.closest?.("input, select, textarea")) return;
+  if (e.key === "[") shiftPickerDay("date", -1);
+  else if (e.key === "]") shiftPickerDay("date", 1);
+});
+
+// ---------------------------------------------------------------- live ticker
+//
+// While the open view shows a day that still has live games, it re-fetches
+// silently every 60 s (stage 28). One timer app-wide; render() stops it on
+// every view change. The indicator pill (#live-ind) pauses/resumes it; a
+// hidden tab does not tick, and returning to the tab refreshes once.
+
+const LIVE_TICK_MS = 60_000;
+let liveTick = null; // { fetchNow, paused, timer }
+
+function startLiveTicker(fetchNow) {
+  stopLiveTicker();
+  liveTick = {
+    fetchNow,
+    paused: false,
+    timer: setInterval(() => {
+      if (!liveTick || liveTick.paused || document.visibilityState !== "visible") return;
+      liveTick.fetchNow();
+    }, LIVE_TICK_MS),
+  };
+}
+
+function stopLiveTicker() {
+  if (liveTick) clearInterval(liveTick.timer);
+  liveTick = null;
+}
+
+function liveIndicatorHTML() {
+  if (!liveTick) return "";
+  const title = liveTick.paused ? t("Возобновить автообновление") : t("Пауза автообновления");
+  const cls = liveTick.paused ? "pill pill-mute" : "pill pill-live";
+  return `<span class="${cls}">${esc(t("авто"))} · 60 ${t("с")}<button class="pill-live-btn" data-live-toggle title="${esc(title)}" aria-label="${esc(title)}">${liveTick.paused ? ICON.play : ICON.pause}</button></span>`;
+}
+
+function syncLiveIndicator() {
+  const el = $("#live-ind");
+  if (el) el.innerHTML = liveIndicatorHTML();
+}
+
+document.addEventListener("click", (e) => {
+  const tog = e.target.closest("[data-live-toggle]");
+  if (!tog || !liveTick) return;
+  liveTick.paused = !liveTick.paused;
+  if (!liveTick.paused) liveTick.fetchNow();
+  syncLiveIndicator();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (liveTick && !liveTick.paused && document.visibilityState === "visible") liveTick.fetchNow();
+});
 
 const viewMeta = () => ({
   overview: [t("Обзор"), t("Здоровье сервера, источники и сегодняшние игры")],
@@ -351,9 +514,13 @@ async function renderOverview() {
 
   const todayGames = await api(`/games/day?date=${todayISO()}`).catch((e) => recover(e, []));
 
-  const preview = todayGames.length
-    ? sportSections(sortGames(todayGames).slice(0, 8))
-    : empty(t("На сегодня игр пока нет"), t("Запустите сбор во вкладке «Сбор данных» — или подождите планировщика."), "trophy");
+  let ovGames = todayGames;
+  const paintToday = () => {
+    const el = $("#ov-today");
+    if (el) el.innerHTML = ovGames.length
+      ? sportSections(sortGames(ovGames).slice(0, 8))
+      : empty(t("На сегодня игр пока нет"), t("Запустите сбор во вкладке «Сбор данных» — или подождите планировщика."), "trophy");
+  };
 
   $("#view").innerHTML = `
     <div class="grid grid-gap">
@@ -384,10 +551,24 @@ async function renderOverview() {
         </div>
       </div>
       <div class="card span-12">
-        <h3>${t("Сегодня в игре")}</h3>
-        <div class="game-list">${preview}</div>
+        <h3>${t("Сегодня в игре")} <span id="live-ind"></span></h3>
+        <div class="game-list" id="ov-today"></div>
       </div>
     </div>`;
+
+  paintToday();
+  // while something is still in play, the preview re-fetches every 60 s
+  // (stage 28); with nothing live the ticker never starts and the indicator
+  // stays empty.
+  if (ovGames.some((g) => g.state === "live")) {
+    startLiveTicker(async () => {
+      const games = await api(`/games/day?date=${todayISO()}`).catch(() => null);
+      if (!games) return;
+      ovGames = games;
+      paintToday();
+    });
+    syncLiveIndicator();
+  }
 }
 
 // ---------------------------------------------------------------- views: collect
@@ -396,7 +577,7 @@ async function renderCollect() {
   const st = await api("/admin/status");
   $("#view").innerHTML = `
     <div class="toolbar card card-tight">
-      <div class="field"><label>${t("День")}</label><input class="input" id="collect-day" type="date" value="${state.collectDay ?? todayISO()}"></div>
+      <div class="field"><label>${t("День")}</label>${datePickerHTML("collect-day", state.collectDay ?? todayISO())}</div>
       <label class="checkbox"><input type="checkbox" id="collect-standings" ${state.collectStandings ? "checked" : ""}> ${t("обновить таблицы")}</label>
       <button class="btn btn-primary" id="collect-btn">${t("Запустить сбор")}</button>
       <span class="pill pill-mute" id="collect-hint">${t("займёт ~")}${Math.round(st.providers.length * (st.settings.provider_call_interval_seconds * 3 + 10))} ${t("с")}</span>
@@ -407,13 +588,13 @@ async function renderCollect() {
       ${providerRows(st.providers)}
     </div>`;
 
-  $("#collect-day").addEventListener("change", (e) => { state.collectDay = e.target.value; });
+  mountDatePicker("collect-day", state.collectDay ?? todayISO(), (iso) => { state.collectDay = iso; });
   $("#collect-standings").addEventListener("change", (e) => { state.collectStandings = e.target.checked; });
 
   $("#collect-btn").addEventListener("click", async () => {
     const signal = viewRequest.signal;
     const btn = $("#collect-btn");
-    const day = $("#collect-day").value || todayISO();
+    const day = Pickers["collect-day"]?.selected ?? todayISO();
     const standings = $("#collect-standings").checked;
     btn.disabled = true;
     btn.textContent = t("Идёт сбор…"); // plain button text: querying a child <span> here threw TypeError and froze the button (stage-18a UI test)
@@ -454,8 +635,10 @@ async function renderCollect() {
 const weekDays = () => [t("Пн"), t("Вт"), t("Ср"), t("Чт"), t("Пт"), t("Сб"), t("Вс")];
 
 // Square month grid: 6 weeks × 7 days, Monday-first. Days from neighboring
-// months are rendered muted but stay clickable.
-function calHTML(monthISO) {
+// months are rendered muted but stay clickable. `selectedISO` marks the
+// active day; the popover is shared by every date-picking view (stage 28),
+// so neither the month nor the selection may come from global state.
+function calHTML(monthISO, selectedISO) {
   const today = todayISO();
   const first = monthISO.slice(0, 8) + "01";
   const lead = (utcDate(first).getUTCDay() + 6) % 7; // Monday-first offset
@@ -466,36 +649,22 @@ function calHTML(monthISO) {
     const iso = shiftISO(gridStart, i);
     const cls = "cal-cell"
       + (iso.slice(0, 7) === monthISO.slice(0, 7) ? "" : " is-out")
-      + (iso === state.gamesDay ? " is-active" : "")
+      + (iso === selectedISO ? " is-active" : "")
       + (iso === today ? " is-today" : "");
     cells += `<button class="${cls}" data-day="${iso}">${utcDate(iso).getUTCDate()}</button>`;
   }
 
   return `<div class="cal-head">
-    <button class="cal-arrow" id="cal-prev" title="${t("Предыдущий месяц")}" aria-label="${t("Предыдущий месяц")}">
+    <button class="cal-arrow cal-prev" title="${t("Предыдущий месяц")}" aria-label="${t("Предыдущий месяц")}">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
     </button>
     <span class="cal-title">${esc(monthName(monthISO))}</span>
-    <button class="cal-arrow" id="cal-next" title="${t("Следующий месяц")}" aria-label="${t("Следующий месяц")}">
+    <button class="cal-arrow cal-next" title="${t("Следующий месяц")}" aria-label="${t("Следующий месяц")}">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
     </button>
   </div>
   <div class="cal-dow">${weekDays().map((d) => `<span>${d}</span>`).join("")}</div>
   <div class="cal-grid">${cells}</div>`;
-}
-
-function renderCal() {
-  $("#cal-pop").innerHTML = calHTML(state.calMonth);
-}
-
-function openCal() {
-  $("#cal-pop").hidden = false;
-  $("#date-btn").setAttribute("aria-expanded", "true");
-}
-
-function closeCal() {
-  $("#cal-pop").hidden = true;
-  $("#date-btn").setAttribute("aria-expanded", "false");
 }
 
 function sportOf(leagueId) {
@@ -515,6 +684,7 @@ function renderGamesList() {
     <div class="day-head-main">
       <span class="day-head-date">${esc(fullDate(state.gamesDay))}</span>
       <span class="pill pill-mute">${fmtCount("games", games.length)}${liveCount ? ` · <span class="pill-live-inline">${liveCount} ${t("в эфире")}</span>` : ""}</span>
+      <span id="live-ind"></span>
     </div>`;
 
   // Sport filter chips — only sports present in the loaded day within the
@@ -534,6 +704,10 @@ function renderGamesList() {
       t("В базе пусто на эту дату. Попробуйте соседний день в календаре или запустите сбор во вкладке «Сбор данных»."),
       "trophy"
     );
+
+  // day-head was just rebuilt with an empty #live-ind slot — restore the
+  // auto-refresh pill (filter clicks re-render without going through reload)
+  syncLiveIndicator();
 }
 
 // Group games by sport (catalog sport order); each section gets a header and
@@ -559,7 +733,6 @@ function sportSections(games) {
 async function renderGames(pick = {}) {
   await ensureLeagues();
   state.gamesDay = pick.day ?? state.gamesDay ?? todayISO();
-  state.calMonth = monthOf(state.gamesDay);
   state.sport = pick.sport ?? state.sport;
   state.calLeague = pick.league ?? state.calLeague;
   state.dayGames = [];
@@ -570,14 +743,12 @@ async function renderGames(pick = {}) {
 
   $("#view").innerHTML = `
     <div class="cal-toolbar">
-      <div class="date-picker">
-        <button class="date-btn" id="date-btn" aria-expanded="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 4v-2"/><path d="M16 4v-2"/></svg>
-          <span id="date-label">${esc(fullDate(state.gamesDay))}</span>
-          <svg class="caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div class="cal-pop" id="cal-pop" hidden>${calHTML(state.calMonth)}</div>
+      <div class="day-stepper">
+        <button class="cal-arrow" id="day-prev" title="${esc(t("Предыдущий день"))}" aria-label="${esc(t("Предыдущий день"))}">${ICON.chevL}</button>
+        ${datePickerHTML("date", state.gamesDay)}
+        <button class="cal-arrow" id="day-next" title="${esc(t("Следующий день"))}" aria-label="${esc(t("Следующий день"))}">${ICON.chevR}</button>
       </div>
+      <button class="btn day-today" id="day-today" hidden>${t("Сегодня")}</button>
       <div class="field cal-league"><label>${t("Лига")}</label><select class="select" id="games-league">${leagueSelect}</select></div>
     </div>
     <div class="day-head" id="day-head"></div>
@@ -592,40 +763,32 @@ async function renderGames(pick = {}) {
     if (signal.aborted || requestId !== loadId) return;
     state.dayGames = games ?? [];
     renderGamesList();
+    syncDayTicker();
   };
 
-  // open / close the month popover
-  $("#date-btn").addEventListener("click", () => {
-    $("#cal-pop").hidden ? openCal() : closeCal();
-  });
+  // The day list re-fetches silently every 60 s while it shows today with
+  // live games (stage 28); the ticker stops itself once the day changes or
+  // nothing is in play anymore.
+  const syncDayTicker = () => {
+    const shouldTick = state.gamesDay === todayISO() && state.dayGames.some((g) => g.state === "live");
+    if (!shouldTick) stopLiveTicker();
+    else if (!liveTick) startLiveTicker(reload);
+    syncLiveIndicator();
+  };
 
-  // month navigation + day pick inside the popover
-  $("#cal-pop").addEventListener("click", (e) => {
-    const arrow = e.target.closest(".cal-arrow");
-    if (arrow) {
-      state.calMonth = shiftMonth(state.calMonth, arrow.id === "cal-prev" ? -1 : 1);
-      renderCal();
-      return;
-    }
-    const cell = e.target.closest(".cal-cell");
-    if (!cell) return;
-    state.gamesDay = cell.dataset.day;
-    state.calMonth = monthOf(state.gamesDay);
-    $("#date-label").textContent = fullDate(state.gamesDay);
-    renderCal();
-    closeCal();
+  const syncTodayBtn = () => { $("#day-today").hidden = state.gamesDay === todayISO(); };
+
+  mountDatePicker("date", state.gamesDay, (iso) => {
+    state.gamesDay = iso;
+    syncTodayBtn();
     reload();
   });
+  syncTodayBtn();
 
-  // click outside the popover or Escape closes it
-  document.addEventListener("click", (e) => {
-    const pop = $("#cal-pop");
-    if (!pop || pop.hidden) return;
-    if (!e.target.closest(".date-picker")) closeCal();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && $("#cal-pop") && !$("#cal-pop").hidden) closeCal();
-  });
+  // day arrows and «Сегодня» all funnel through the picker's onPick
+  $("#day-prev").addEventListener("click", () => shiftPickerDay("date", -1));
+  $("#day-next").addEventListener("click", () => shiftPickerDay("date", 1));
+  $("#day-today").addEventListener("click", () => setPickerDay("date", todayISO()));
 
   $("#sport-bar").addEventListener("click", (e) => {
     const chip = e.target.closest(".sport-chip");
@@ -1032,6 +1195,10 @@ const RENDERERS = {
 async function render(view) {
   viewRequest.abort();
   viewRequest = new AbortController();
+  // a fresh view owns the screen: stop any live ticker and drop the previous
+  // view's date pickers before it re-mounts its own (stage 28)
+  stopLiveTicker();
+  for (const id of Object.keys(Pickers)) delete Pickers[id];
   const [title, sub] = viewMeta()[view];
   $("#view-title").textContent = title;
   $("#view-sub").textContent = sub;

@@ -622,6 +622,10 @@ table.standings {
 .cal-toolbar .date-picker { margin-bottom: 0; }
 .cal-league .select { min-width: 220px; }
 
+/* day stepper: prev/next arrows around the date button + «Сегодня» (stage 28) */
+.day-stepper { display: flex; align-items: center; gap: 8px; }
+.day-today { padding: 9px 14px; }
+
 .date-picker {
   position: relative;
 }
@@ -731,6 +735,24 @@ table.standings {
 .day-head-date { font-weight: 600; font-size: 18px; letter-spacing: -0.02em; }
 
 .pill-live-inline { color: #34d399; font-weight: 600; }
+
+/* live auto-refresh indicator (stage 28): the pause/resume button rides
+   inside the pill; #live-ind stays empty when nothing ticks */
+#live-ind:empty { display: none; }
+.pill-live-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.pill-live .pill-live-btn:hover { background: rgba(16, 185, 129, 0.2); }
+.pill-mute .pill-live-btn:hover { background: rgba(255, 255, 255, 0.08); }
 
 /* ------------------------------------------------------------- sport chips */
 
