@@ -27,8 +27,12 @@ FIXTURES = Path(__file__).parent / "fixtures" / "espn"
 DAY = "2026-12-16"  # date the NHL scoreboard fixture was captured for
 
 # every league ESPN serves: the uncovered set plus the championat fallback
-# set (stage 10) — kept in sync with the source, not restated here
+# set (stage 10) — kept in sync with the source, not restated here.
+# Stage 23 routes mma/ufc *games* to the espnmma provider (assignment
+# override); ESPN keeps serving its standings table (no standings override).
 SERVED = set(LEAGUE_TARGETS)
+#: leagues the collector actually hands ESPN for games in this stage
+GAME_SERVED = SERVED - {"mma/ufc"}
 
 
 def _fixture(name: str):
@@ -531,7 +535,7 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
     # the mock handler serves hockey/baseball paths the NHL table and every
     # other sport the soccer one — mirror that split in the expectation
     hockeyish = [lid for lid in SERVED if lid.split("/")[0] in ("hockey", "baseball")]
-    assert summary["games_written"] == len(SERVED) * n_games  # fixture day per league
+    assert summary["games_written"] == len(GAME_SERVED) * n_games  # fixture day per league
     assert summary["standings_written"] == (
         (len(SERVED) - len(hockeyish)) * soccer_rows + len(hockeyish) * hockey_rows
     )
@@ -539,7 +543,7 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
 
     session = get_session()
     games = session.query(models.Game).count()
-    assert games == len(SERVED) * n_games
+    assert games == len(GAME_SERVED) * n_games
     state = session.get(models.SourceState, "espn")
     assert state.last_error is None and state.last_ok_ms > 0
     session.close()

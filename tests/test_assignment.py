@@ -28,6 +28,7 @@ def _real_sources() -> dict[str, FakeSource]:
     from app.core.sources import (
         championat,
         espn,
+        espn_mma,
         matchtv,
         premierleague,
         scorehockey,
@@ -40,6 +41,7 @@ def _real_sources() -> dict[str, FakeSource]:
         "championat": FakeSource("championat", set(championat.LEAGUE_TARGETS)),
         "matchtv": FakeSource("matchtv", set(matchtv.LEAGUE_KEYWORDS)),
         "espn": FakeSource("espn", set(espn.LEAGUE_TARGETS)),
+        "espnmma": FakeSource("espnmma", set(espn_mma.LEAGUE_IDS)),
         "premierleague": FakeSource("premierleague", set(premierleague.LEAGUE_TARGETS)),
         "scorehockey": FakeSource("scorehockey", set(scorehockey.LEAGUE_TARGETS)),
         "scorelive": FakeSource("scorelive", set(scorelive.LEAGUE_TARGETS)),
@@ -83,9 +85,14 @@ def test_healthy_all_providers_assignment():
     # espn owns the leagues nobody else covers
     assert "soccer/sco.1" in games["espn"]
     assert "baseball/mlb" in games["espn"]
-    # stage 16v: the event-style set ESPN serves alone (NFL, tennis, UFC, F1)
-    for lid in ("football/nfl", "tennis/atp", "tennis/wta", "mma/ufc", "racing/f1"):
+    # stage 16v: the event-style set ESPN serves alone (NFL, tennis, F1) —
+    # stage 23 moved UFC off ESPN onto espnmma
+    for lid in ("football/nfl", "tennis/atp", "tennis/wta", "racing/f1"):
         assert lid in games["espn"]
+
+    # stage 23: espnmma owns the UFC fight cards; ESPN no longer does
+    assert "mma/ufc" in games["espnmma"]
+    assert "mma/ufc" not in games.get("espn", [])
 
     # stage 18a: premierleague owns the FA Cup games; ESPN backs it up
     assert "soccer/eng.fa" in games["premierleague"]
@@ -189,6 +196,23 @@ def test_disabled_premierleague_falls_back_to_espn():
     games = assignment.assign_games(_real_sources(), CATALOG.ids(),
                                     frozenset({"premierleague"}))
     assert "soccer/eng.fa" in games.get("espn", [])
+
+
+def test_espnmma_owns_ufc_games():
+    """Stage 23: mma/ufc is assigned to espnmma — sole owner, no fallback."""
+    sources = _real_sources()
+    assert assignment.assign_games(sources, ["mma/ufc"]) == {"espnmma": ["mma/ufc"]}
+    # the real provider backs the fake: strict single-league support
+    from app.core.sources.espn_mma import EspnMmaSource
+    real = EspnMmaSource()
+    assert real.supports("mma/ufc")
+    assert not real.supports("hockey/nhl")
+    assert not real.supports("")
+    # like volleyball: no backup — with espnmma off or blocked UFC goes unfetched
+    sources.pop("espnmma")
+    assert assignment.assign_games(sources, ["mma/ufc"]) == {}
+    assert assignment.assign_games(_real_sources(), ["mma/ufc"],
+                                   frozenset({"espnmma"})) == {}
 
 
 def test_no_sources_nothing_assigned():

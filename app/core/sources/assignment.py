@@ -43,6 +43,11 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     # sports.ru / MatchTV carry no volleyball at all, so there is no backup —
     # when scorelive is off or blocked the league simply goes unfetched.
     "volleyball/rus.1": ("scorelive",),
+    # stage 23: espnmma's day scoreboard is the only clean UFC feed (full fight
+    # card with both fighters inline); espn's mma/ufc entry is superseded —
+    # like volleyball there is no backup, when espnmma is off or blocked the
+    # league simply goes unfetched.
+    "mma/ufc": ("espnmma",),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own

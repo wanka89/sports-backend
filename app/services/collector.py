@@ -27,6 +27,7 @@ from app.core.sources import (
     assignment,
     championat,
     espn,
+    espn_mma,
     matchtv,
     premierleague,
     scorehockey,
@@ -46,6 +47,9 @@ _SOURCE_POOL: dict[str, type] = {
     "championat": championat.ChampionatSource,
     "matchtv": matchtv.MatchtvSource,
     "espn": espn.EspnSource,
+    # stage 23: UFC fight cards — the day's scoreboard carries the whole card
+    # (both fighters, weights, winners) in one request
+    "espnmma": espn_mma.EspnMmaSource,
     "premierleague": premierleague.PremierleagueSource,
     # ЖХЛ standings (games stay with MatchTV) and the volleyball day feed
     "scorehockey": scorehockey.ScorehockeySource,
