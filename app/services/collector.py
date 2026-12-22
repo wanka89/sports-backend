@@ -28,6 +28,7 @@ from app.core.sources import (
     championat,
     espn,
     espn_mma,
+    jolpica,
     matchtv,
     premierleague,
     scorehockey,
@@ -54,6 +55,8 @@ _SOURCE_POOL: dict[str, type] = {
     # ЖХЛ standings (games stay with MatchTV) and the volleyball day feed
     "scorehockey": scorehockey.ScorehockeySource,
     "scorelive": scorelive.ScoreliveSource,
+    # F1 calendar + drivers' championship (stage 23)
+    "jolpica": jolpica.JolpicaSource,
 }
 
 

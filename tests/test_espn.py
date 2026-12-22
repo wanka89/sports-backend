@@ -31,8 +31,9 @@ DAY = "2026-12-16"  # date the NHL scoreboard fixture was captured for
 # Stage 23 routes mma/ufc *games* to the espnmma provider (assignment
 # override); ESPN keeps serving its standings table (no standings override).
 SERVED = set(LEAGUE_TARGETS)
-#: leagues the collector actually hands ESPN for games in this stage
-GAME_SERVED = SERVED - {"mma/ufc"}
+#: leagues the collector actually hands ESPN for games in this stage —
+#: stage 23 moved UFC games to espnmma and F1 to Jolpica
+GAME_SERVED = SERVED - {"mma/ufc", "racing/f1"}
 
 
 def _fixture(name: str):
@@ -535,9 +536,13 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
     # the mock handler serves hockey/baseball paths the NHL table and every
     # other sport the soccer one — mirror that split in the expectation
     hockeyish = [lid for lid in SERVED if lid.split("/")[0] in ("hockey", "baseball")]
+    # stage 23: F1 standings moved to Jolpica, so this espn-only pool no
+    # longer serves racing/f1 even though espn still supports it (it keeps
+    # the mma/ufc standings table)
+    espn_owned = SERVED - {"racing/f1"}
     assert summary["games_written"] == len(GAME_SERVED) * n_games  # fixture day per league
     assert summary["standings_written"] == (
-        (len(SERVED) - len(hockeyish)) * soccer_rows + len(hockeyish) * hockey_rows
+        (len(espn_owned) - len(hockeyish)) * soccer_rows + len(hockeyish) * hockey_rows
     )
     assert summary["warnings"] == []
 
