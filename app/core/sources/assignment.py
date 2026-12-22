@@ -39,13 +39,21 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     # stage 18a: premierleague.com's site API carries the whole FA Cup grid
     # (every round, scores, penalties) — ESPN stays as the fallback.
     "soccer/eng.fa": ("premierleague", "espn"),
+    # volleyball: scorelive's day feed is the only clean source; championat /
+    # sports.ru / MatchTV carry no volleyball at all, so there is no backup —
+    # when scorelive is off or blocked the league simply goes unfetched.
+    "volleyball/rus.1": ("scorelive",),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own
 #: the Russian leagues' tables even when MatchTV owns their games. ESPN's
 #: leagues fall through to it (championat/sports.ru do not support them).
 STANDINGS_DEFAULT: tuple[str, ...] = ("championat", "sportsru", "espn")
-STANDINGS_OVERRIDES: dict[str, tuple[str, ...]] = {}
+#: ЖХЛ is the one Russian league championat/sports.ru have no table for —
+#: scorehockey.ru's season page fills it while MatchTV keeps the games.
+STANDINGS_OVERRIDES: dict[str, tuple[str, ...]] = {
+    "hockey/matchtv.whl": ("scorehockey",),
+}
 
 
 def chain_for(league_id: str, *, standings: bool = False) -> tuple[str, ...]:

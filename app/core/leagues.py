@@ -38,6 +38,7 @@ MHL = "hockey/matchtv.mhl"
 WHL = "hockey/matchtv.whl"
 VTB = "basketball/matchtv.vtb"
 EKSTRAKLASA = "soccer/matchtv.pol.1"
+VOLLEY_RUS = "volleyball/rus.1"
 
 
 def _football(id_: str, name: str, name_en: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
@@ -50,6 +51,10 @@ def _hockey(id_: str, name: str, name_en: str, countries: frozenset[str] | None,
 
 def _basketball(id_: str, name: str, name_en: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
     return League(id_, name, name_en, "basketball", "Basketball", countries, home_first=True, source_hint=hint)
+
+
+def _volleyball(id_: str, name: str, name_en: str, countries: frozenset[str] | None, hint: str | None = None) -> League:
+    return League(id_, name, name_en, "volleyball", "Volleyball", countries, home_first=True, source_hint=hint)
 
 
 def _cricket(id_: str, name: str, name_en: str, countries: frozenset[str] | None) -> League:
@@ -84,6 +89,9 @@ BUILTIN: list[League] = [
     # -- Basketball --
     _basketball("basketball/nba", "НБА", "NBA", frozenset({"US", "CA", "PH"}), "espn"),
     _basketball(VTB, "Единая лига ВТБ", "VTB United League", frozenset(), "matchtv"),
+    # -- Volleyball: Russia (scorelive carries the men's Super League day feed;
+    # the women's Super League has no clean source yet and stays a gap) --
+    _volleyball(VOLLEY_RUS, "Суперлига", "Russian Volleyball Super League", frozenset(), "scorelive"),
     # -- American sports --
     League("football/nfl", "НФЛ", "NFL", "football", "US sports", frozenset({"US", "CA"})),
     League("baseball/mlb", "МЛБ", "MLB", "baseball", "US sports", frozenset({"US", "CA", "DO"}), source_hint="espn"),

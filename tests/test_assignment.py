@@ -25,7 +25,15 @@ class FakeSource(Source):
 
 def _real_sources() -> dict[str, FakeSource]:
     """Fakes mirroring the real providers' coverage tables."""
-    from app.core.sources import championat, espn, matchtv, premierleague, sportsru
+    from app.core.sources import (
+        championat,
+        espn,
+        matchtv,
+        premierleague,
+        scorehockey,
+        scorelive,
+        sportsru,
+    )
 
     return {
         "sportsru": FakeSource("sportsru", set(sportsru.SLUG_TO_LEAGUE.values())),
@@ -33,6 +41,8 @@ def _real_sources() -> dict[str, FakeSource]:
         "matchtv": FakeSource("matchtv", set(matchtv.LEAGUE_KEYWORDS)),
         "espn": FakeSource("espn", set(espn.LEAGUE_TARGETS)),
         "premierleague": FakeSource("premierleague", set(premierleague.LEAGUE_TARGETS)),
+        "scorehockey": FakeSource("scorehockey", set(scorehockey.LEAGUE_TARGETS)),
+        "scorelive": FakeSource("scorelive", set(scorelive.LEAGUE_TARGETS)),
     }
 
 
@@ -81,11 +91,21 @@ def test_healthy_all_providers_assignment():
     assert "soccer/eng.fa" in games["premierleague"]
     assert "soccer/eng.fa" not in games.get("espn", [])
 
+    # scorelive owns the volleyball day feed — nobody else carries volleyball
+    assert "volleyball/rus.1" in games["scorelive"]
+    assert "volleyball/rus.1" not in games.get("championat", [])
+    assert "volleyball/rus.1" not in games.get("sportsru", [])
+
     # standings: MatchTV has no tables — championat owns the Russian leagues'
     assert "hockey/matchtv.vhl" in standings["championat"]
     assert "basketball/matchtv.vtb" in standings["championat"]
     assert "hockey/matchtv.vhl" not in standings.get("matchtv", [])
     assert "soccer/sco.1" in standings["espn"]
+    # ЖХЛ standings: championat/sports.ru have no table — scorehockey fills it
+    assert "hockey/matchtv.whl" in standings["scorehockey"]
+    assert "hockey/matchtv.whl" not in standings.get("championat", [])
+    # volleyball standings: no provider carries any, so nobody owns it
+    assert "volleyball/rus.1" not in _all_leagues(standings)
 
     # and again: one owner per league per kind
     assert len(_all_leagues(games)) == len(set(_all_leagues(games)))
@@ -128,6 +148,32 @@ def test_disabled_matchtv_falls_back_to_championat():
     # standings: Ekstraklasa tables come from championat too
     standings = assignment.assign_standings(sources, CATALOG.ids())
     assert "soccer/matchtv.pol.1" in standings.get("championat", [])
+
+
+def test_disabled_scorelive_leaves_volleyball_unowned():
+    """The volleyball chain is scorelive-only: no backup exists."""
+    sources = _real_sources()
+    sources.pop("scorelive")  # disabled via config
+    games = assignment.assign_games(sources, CATALOG.ids())
+    assert "volleyball/rus.1" not in _all_leagues(games)
+    # everything else keeps its owner
+    assert "hockey/khl" in games["championat"]
+
+    # blocked works the same
+    games = assignment.assign_games(_real_sources(), CATALOG.ids(),
+                                    frozenset({"scorelive"}))
+    assert "volleyball/rus.1" not in _all_leagues(games)
+
+
+def test_blocked_scorehockey_leaves_whl_standings_unowned():
+    """ЖХЛ standings ride scorehockey alone; games stay MatchTV's."""
+    sources = _real_sources()
+    sources.pop("scorehockey")
+    standings = assignment.assign_standings(sources, CATALOG.ids())
+    assert "hockey/matchtv.whl" not in _all_leagues(standings)
+    # games are unaffected — MatchTV still owns the ЖХЛ calendar
+    games = assignment.assign_games(sources, CATALOG.ids())
+    assert "hockey/matchtv.whl" in games["matchtv"]
 
 
 def test_disabled_premierleague_falls_back_to_espn():
