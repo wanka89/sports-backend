@@ -243,6 +243,15 @@ def test_curated_names_are_bidirectional_and_sport_scoped():
     assert club_lang.lookup_en("Динамо В", "basketball") == "Dynamo Vladivostok"
     assert club_lang.lookup_en("ХК Сочи", "soccer") is None
 
+    # Stage 29: the last transliterated clubs of the RU feeds got curated names.
+    assert club_lang.lookup_en("Динамо Кр", "soccer") == "Dynamo Kirov"
+    assert club_lang.lookup_en("Салют Белгород", "soccer") == "Salyut Belgorod"
+    assert club_lang.lookup_en("Клёб де Фут Монреаль", "soccer") == "CF Montréal"
+    assert club_lang.lookup_en("Луки-Энергия", "soccer") == "Luki-Energiya Velikiye Luki"
+    assert club_lang.lookup_en("Сахалин (ж)", "hockey") == "Sakhalin (W)"
+    assert club_lang.lookup_en("Свердловская обл. (ж)", "hockey") == "SKSO"
+    assert club_lang.lookup_en("Динамо", "basketball") == "Dynamo Vladivostok"
+
 
 def test_enrich_upgrades_previous_transliteration_and_keeps_alias(tmp_path, monkeypatch):
     session = _fresh_db(tmp_path, monkeypatch)

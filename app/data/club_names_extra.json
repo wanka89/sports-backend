@@ -1,7 +1,7 @@
 {
   "_meta": {
     "description": "Curated bilingual names for gaps observed in collected leagues; club-name facts, no artwork.",
-    "verified": "2026-12-21",
+    "verified": "2026-12-22",
     "sources": {
       "mhl": "https://engmhl.khl.ru/stat/teams/",
       "vhl": "https://www.vhlru.ru/en/",
@@ -15,7 +15,10 @@
       "revolution": "https://www.revolutionsoccer.net/",
       "vtb": "https://vtb-league.com/en/",
       "nfl": "https://www.nfl.com/teams/",
-      "khl": "https://en.khl.ru/news/2026/04/01/560406.html"
+      "khl": "https://en.khl.ru/news/2026/04/01/560406.html",
+      "mls": "https://www.mlssoccer.com/teams/",
+      "rus2a": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Russian_Second_League_Division_A",
+      "rus2b": "https://en.wikipedia.org/wiki/2026_Russian_Second_League_Division_B"
     },
     "note": "Russian feed spellings are preserved. English WHC is a descriptive Women's Hockey Club abbreviation; other names follow club/league display names."
   },
@@ -535,6 +538,234 @@
       "ru": "Спартак",
       "en": "Spartak Moscow",
       "source": "khl"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо Кр",
+      "en": "Dynamo Kirov",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо-Владивосток",
+      "en": "Dynamo Vladivostok",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Сибирь",
+      "en": "Sibir Novosibirsk",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо-Брянск",
+      "en": "Dynamo Bryansk",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Зенит-2",
+      "en": "Zenit-2 Saint Petersburg",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Амкар-Пермь",
+      "en": "Amkar Perm",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Тюмень",
+      "en": "Tyumen",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Торпедо Миасс",
+      "en": "Torpedo Miass",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо Ставрополь",
+      "en": "Dynamo Stavropol",
+      "source": "rus2a"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Рубин Ялта",
+      "en": "Rubin Yalta",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо-2 Мх",
+      "en": "Dynamo-2 Makhachkala",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо-СПб",
+      "en": "Dynamo Saint Petersburg",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Чертаново-мол.",
+      "en": "Chertanovo Moscow",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Луки-Энергия",
+      "en": "Luki-Energiya Velikiye Luki",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Балтика-2",
+      "en": "Baltika-2 Kaliningrad",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Торпедо-Владимир",
+      "en": "Torpedo Vladimir",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо Вг",
+      "en": "Dynamo Vologda",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Звезда СПб",
+      "en": "Zvezda Saint Petersburg",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Спартак Тм",
+      "en": "Spartak Tambov",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Салют Белгород",
+      "en": "Salyut Belgorod",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Металлург Лп",
+      "en": "Metallurg Lipetsk",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Зенит Пз",
+      "en": "Zenit Penza",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Химик Дз",
+      "en": "Khimik Dzerzhinsk",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "КДВ",
+      "en": "KDV Tomsk",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Победа НН",
+      "en": "Pobeda Nizhny Novgorod",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Крылья Советов-2",
+      "en": "Krylia Sovetov-2 Samara",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Динамо-Барнаул",
+      "en": "Dynamo Barnaul",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Ижевск",
+      "en": "Izhevsk",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Рубин-2",
+      "en": "Rubin-2 Kazan",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Челябинск-2",
+      "en": "Chelyabinsk-2",
+      "source": "rus2b"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Лос-Анджелес",
+      "en": "Los Angeles FC",
+      "source": "mls"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Нью-Йорк Ред Буллз",
+      "en": "New York Red Bulls",
+      "source": "mls"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Атланта Юнайтед",
+      "en": "Atlanta United",
+      "source": "mls"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Ди-Си Юнайтед",
+      "en": "D.C. United",
+      "source": "mls"
+    },
+    {
+      "sport": "soccer",
+      "ru": "Клёб де Фут Монреаль",
+      "en": "CF Montréal",
+      "source": "mls"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Сахалин (ж)",
+      "en": "Sakhalin (W)",
+      "source": "whl"
+    },
+    {
+      "sport": "hockey",
+      "ru": "Свердловская обл. (ж)",
+      "en": "SKSO",
+      "source": "whl"
+    },
+    {
+      "sport": "basketball",
+      "ru": "Динамо",
+      "en": "Dynamo Vladivostok",
+      "source": "vtb"
     }
   ]
 }
