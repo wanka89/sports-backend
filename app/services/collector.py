@@ -16,12 +16,14 @@ single coroutine.
 from __future__ import annotations
 
 import datetime as dt
+import logging
+from collections.abc import Mapping
 
 from sqlalchemy.orm import Session
 
 from app.collect import persist, persist_standings
 from app.config import get_settings
-from app.core import club_lang, models
+from app.core import club_lang, models, supplement
 from app.core.leagues import CATALOG
 from app.core.sources import (
     assignment,
@@ -34,9 +36,11 @@ from app.core.sources import (
     scorelive,
     sportsru,
 )
-from app.core.sources.base import Source, SourceBlockedError
+from app.core.sources.base import Source, SourceBlockedError, SourceResult
 from app.db import get_session
 from app.services.runtime_settings import get_provider_flags, get_scope
+
+log = logging.getLogger(__name__)
 
 #: a day in milliseconds — the retention window's unit
 _DAY_MS = 86_400_000
@@ -140,6 +144,7 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
         "day": day,
         "leagues": [],
         "games_written": 0,
+        "games_supplemented": 0,
         "standings_written": 0,
         "warnings": [],
     }
@@ -197,7 +202,8 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
             tables = standings_map.get(provider, [])
             if not games and not tables:
                 continue
-            await _collect_one(session, source, day, games, tables, summary, scope)
+            await _collect_one(session, source, day, games, tables, summary, scope,
+                               sources=sources, blocked=frozenset(blocked))
 
         # stage 20b: language/logo enrichment — runs on every pass, idempotent,
         # so clubs from earlier passes catch up too (cheap: dict lookups).
@@ -210,40 +216,108 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
 
 async def _collect_one(session: Session, source: Source, day: str,
                        games_leagues: list[str], standings_leagues: list[str],
-                       summary: dict, scope: dict[str, bool]) -> None:
+                       summary: dict, scope: dict[str, bool],
+                       sources: Mapping[str, Source] | None = None,
+                       blocked: frozenset[str] = frozenset()) -> None:
     """Fetch + persist one source's assigned leagues; failures stay local.
 
     A ``SourceBlockedError`` mid-pass marks the provider blocked (the next
     passes short-circuit it and its leagues fall through to the chain's next
     entry); its standings slice is skipped for this pass.
+
+    Stage 26: when the owner feed comes back with started games that carry no
+    score (MatchTV keeps MHL/VHL at ``LIVE`` with ``score: null`` for hours),
+    the first reachable secondary provider of each league's chain is asked
+    for the same day and its scores are merged into the records *before*
+    persisting, so the row keeps the owner's identity and simply gains the
+    score. ``sources``/``blocked`` carry the pass context for that lookup.
     """
     source_warnings: list[str] = []
-    blocked = False
+    blocked_flag = False
     if games_leagues and (scope["collect_games"] or scope["collect_clubs"]):
         try:
             result = await source.fetch(games_leagues, day)
+            if sources is not None:
+                summary["games_supplemented"] += await _supplement_gaps(
+                    session, source, result, day, sources, blocked, summary)
             summary["games_written"] += persist(
                 session, result,
                 games=scope["collect_games"], clubs=scope["collect_clubs"],
             )
             source_warnings.extend(result.warnings)
         except SourceBlockedError as exc:
-            blocked = True
+            blocked_flag = True
             source_warnings.append(f"blocked: {exc}")
             summary["warnings"].append(f"{source.name} blocked: {exc}")
     # else: no games assigned, or scope says neither games nor clubs are
     # wanted — do not fetch the games feed at all.
 
-    if standings_leagues and not blocked:
+    if standings_leagues and not blocked_flag:
         for league_id in standings_leagues:
             try:
                 table = await source.fetch_standings(league_id)
             except SourceBlockedError as exc:
-                blocked = True
+                blocked_flag = True
                 source_warnings.append(f"blocked: {exc}")
                 summary["warnings"].append(f"{source.name} blocked: {exc}")
                 break
             if table is not None:
                 summary["standings_written"] += persist_standings(session, table)
 
-    _record_source_state(session, source.name, source_warnings, blocked)
+    _record_source_state(session, source.name, source_warnings, blocked_flag)
+
+
+def _supp_plan(sources: Mapping[str, Source], blocked: frozenset[str],
+               gapped_leagues: list[str], owner_name: str) -> dict[str, list[str]]:
+    """Secondary provider -> leagues it should cover, via the assignment chain.
+
+    For every gapped league the chain's entries after the owner are scanned
+    for the first provider that is present in this pass, not blocked and
+    ``supports()`` the league; that provider gets one batched fetch call for
+    all leagues assigned to it.
+    """
+    plan: dict[str, list[str]] = {}
+    for lid in gapped_leagues:
+        league = CATALOG.by_id(lid)
+        if league is not None and league.event:
+            continue  # event leagues have no team sides to supplement
+        for name in assignment.chain_for(lid)[1:]:
+            supp = sources.get(name)
+            if supp is None or name == owner_name or name in blocked:
+                continue
+            if supp.supports(lid):
+                plan.setdefault(name, []).append(lid)
+                break
+    return plan
+
+
+async def _supplement_gaps(session: Session, source: Source, result: SourceResult,
+                           day: str, sources: Mapping[str, Source],
+                           blocked: frozenset[str], summary: dict) -> int:
+    """Fill score gaps in the owner's feed; returns the number of games touched.
+
+    A secondary provider's games are merged in memory only — never persisted:
+    their ids live in the secondary's namespace, and persisting them would
+    duplicate every card under a second source. Failures of the supplement
+    fetch are warnings, not errors: the owner's pass must succeed regardless.
+    """
+    gapped = sorted({g.league_id for g in result.games if supplement.needs_scores(g)})
+    if not gapped:
+        return 0
+    plan = _supp_plan(sources, blocked, gapped, source.name)
+    touched = 0
+    for name in sorted(plan):
+        lids = sorted(plan[name])
+        try:
+            supp_result = await sources[name].fetch(lids, day)
+        except SourceBlockedError as exc:
+            _record_source_state(session, name, [f"blocked: {exc}"], True)
+            summary["warnings"].append(f"{name} blocked during supplementation: {exc}")
+            continue  # the chain has more links — try the next one
+        except Exception as exc:  # noqa: BLE001 - a broken supplement must not sink the owner's pass
+            summary["warnings"].append(f"{name} supplement fetch failed ({', '.join(lids)}): {exc}")
+            continue
+        before = touched
+        touched += supplement.merge(result.games, supp_result.games)
+        log.debug("%s supplemented %d score gap(s) into %s", name, touched - before, source.name)
+    return touched
