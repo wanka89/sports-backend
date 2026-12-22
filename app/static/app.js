@@ -647,7 +647,13 @@ async function renderCollect() {
     btn.disabled = true;
     btn.classList.add("is-busy");
     btn.textContent = t("Идёт сбор…"); // plain button text: querying a child <span> here threw TypeError and froze the button (stage-18a UI test)
-    $("#collect-result").innerHTML = skeleton(3);
+    // stage 30.1: a bare skeleton read as an empty broken panel while the (long)
+    // POST runs — show an intentional progress line with the ETA instead
+    const eta = Math.round(st.providers.filter((p) => p.enabled).length * (st.settings.provider_call_interval_seconds * 3 + 10));
+    $("#collect-result").innerHTML = `
+      <div class="card card-gap collect-progress">
+        <div class="progress-line"><span class="spinner"></span><span><strong>${t("Идёт сбор данных…")}</strong> ${t("займёт ~")}${eta} ${t("с")}</span></div>
+      </div>`;
     pass = { startedAt: Date.now(), running: true };
     paintTiles();
     try {

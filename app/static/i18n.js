@@ -76,6 +76,7 @@ const UI_EN = {
   "займёт ~": "takes ~",
   "Состояние источников": "Provider status",
   "Идёт сбор…": "Collecting…",
+  "Идёт сбор данных…": "Collecting data…",
   "Результат —": "Result —",
   "игр записано": "games saved",
   "лиг:": "leagues:",

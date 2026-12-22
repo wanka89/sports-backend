@@ -469,6 +469,16 @@ html, body {
 .ptile.is-run .ptile-badge { color: var(--accent); border-color: rgba(245, 158, 11, 0.35); background: var(--accent-soft); }
 .ptile.is-mute { opacity: 0.55; }
 
+/* stage 30.1: progress line shown while the manual collection POST runs
+   (replaces the bare skeleton, which read as an empty broken panel) */
+.collect-progress .progress-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.collect-progress .spinner { width: 14px; height: 14px; }
+
 /* stage 30: manual-collection result — stat tiles + collapsible warnings */
 .result-grid {
   display: grid;
