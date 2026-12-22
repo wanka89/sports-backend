@@ -91,7 +91,8 @@ def test_static_files_served(tmp_path, monkeypatch):
         messages = client.get("/i18n.js")
         assert messages.status_code == 200
         assert "function t(" in messages.text
-        assert r.text.index('src="/i18n.js"') < r.text.index('src="/app.js"')
+        # Asset links carry ?v= cache-busting query strings; compare by file.
+        assert r.text.index('src="/i18n.js') < r.text.index('src="/app.js')
 
 
 
