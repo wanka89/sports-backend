@@ -99,7 +99,7 @@ BUILTIN: list[League] = [
     League("football/nfl", "НФЛ", "NFL", "football", "US sports", frozenset({"US", "CA"})),
     League("baseball/mlb", "МЛБ", "MLB", "baseball", "US sports", frozenset({"US", "CA", "DO"}), source_hint="espn"),
     # -- Motorsport / fighting / tennis (event leagues, no teams) --
-    League("racing/f1", "Формула-1", "Formula 1", "racing", "Motorsport", None, home_first=False, event=True),
+    League("racing/f1", "Формула-1", "Formula 1", "racing", "Motorsport", None, home_first=False, event=True, source_hint="jolpica"),
     League("mma/ufc", "UFC", "UFC", "mma", "Fighting", None, home_first=False, event=True),
     League("tennis/atp", "ATP", "ATP", "tennis", "Tennis", None, home_first=False, event=True),
     League("tennis/wta", "WTA", "WTA", "tennis", "Tennis", None, home_first=False, event=True),

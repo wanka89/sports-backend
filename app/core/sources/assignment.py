@@ -43,6 +43,12 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     # sports.ru / MatchTV carry no volleyball at all, so there is no backup —
     # when scorelive is off or blocked the league simply goes unfetched.
     "volleyball/rus.1": ("scorelive",),
+    # stage 23: F1 gets its own open-data source — Jolpica (the Ergast
+    # successor) serves the full season calendar with real UTC start times;
+    # ESPN's racing stub (title only, no schedule granularity) is dropped.
+    # Like volleyball there is no fallback: when Jolpica is off or blocked
+    # the league simply goes unfetched for that pass.
+    "racing/f1": ("jolpica",),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own
@@ -53,6 +59,9 @@ STANDINGS_DEFAULT: tuple[str, ...] = ("championat", "sportsru", "espn")
 #: scorehockey.ru's season page fills it while MatchTV keeps the games.
 STANDINGS_OVERRIDES: dict[str, tuple[str, ...]] = {
     "hockey/matchtv.whl": ("scorehockey",),
+    # stage 23: the F1 drivers' table comes from Jolpica's championship
+    # endpoint; ESPN supports the league but has no usable F1 standings.
+    "racing/f1": ("jolpica",),
 }
 
 

@@ -531,15 +531,18 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
     # the mock handler serves hockey/baseball paths the NHL table and every
     # other sport the soccer one — mirror that split in the expectation
     hockeyish = [lid for lid in SERVED if lid.split("/")[0] in ("hockey", "baseball")]
-    assert summary["games_written"] == len(SERVED) * n_games  # fixture day per league
+    # stage 23: F1 games and standings moved to Jolpica, so this espn-only
+    # pool no longer serves racing/f1 even though espn still supports it
+    espn_owned = SERVED - {"racing/f1"}
+    assert summary["games_written"] == len(espn_owned) * n_games  # fixture day per league
     assert summary["standings_written"] == (
-        (len(SERVED) - len(hockeyish)) * soccer_rows + len(hockeyish) * hockey_rows
+        (len(espn_owned) - len(hockeyish)) * soccer_rows + len(hockeyish) * hockey_rows
     )
     assert summary["warnings"] == []
 
     session = get_session()
     games = session.query(models.Game).count()
-    assert games == len(SERVED) * n_games
+    assert games == len(espn_owned) * n_games
     state = session.get(models.SourceState, "espn")
     assert state.last_error is None and state.last_ok_ms > 0
     session.close()

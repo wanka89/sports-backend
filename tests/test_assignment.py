@@ -28,6 +28,7 @@ def _real_sources() -> dict[str, FakeSource]:
     from app.core.sources import (
         championat,
         espn,
+        jolpica,
         matchtv,
         premierleague,
         scorehockey,
@@ -43,6 +44,7 @@ def _real_sources() -> dict[str, FakeSource]:
         "premierleague": FakeSource("premierleague", set(premierleague.LEAGUE_TARGETS)),
         "scorehockey": FakeSource("scorehockey", set(scorehockey.LEAGUE_TARGETS)),
         "scorelive": FakeSource("scorelive", set(scorelive.LEAGUE_TARGETS)),
+        "jolpica": FakeSource("jolpica", {jolpica.LEAGUE_ID}),
     }
 
 
@@ -83,9 +85,15 @@ def test_healthy_all_providers_assignment():
     # espn owns the leagues nobody else covers
     assert "soccer/sco.1" in games["espn"]
     assert "baseball/mlb" in games["espn"]
-    # stage 16v: the event-style set ESPN serves alone (NFL, tennis, UFC, F1)
-    for lid in ("football/nfl", "tennis/atp", "tennis/wta", "mma/ufc", "racing/f1"):
+    # stage 16v: the event-style set ESPN still serves alone
+    # (NFL, tennis, UFC) — F1 moved to Jolpica in stage 23
+    for lid in ("football/nfl", "tennis/atp", "tennis/wta", "mma/ufc"):
         assert lid in games["espn"]
+
+    # stage 23: jolpica owns the F1 games and the drivers' table
+    assert "racing/f1" in games["jolpica"]
+    assert "racing/f1" not in games.get("espn", [])
+    assert "racing/f1" in standings["jolpica"]
 
     # stage 18a: premierleague owns the FA Cup games; ESPN backs it up
     assert "soccer/eng.fa" in games["premierleague"]
@@ -174,6 +182,20 @@ def test_blocked_scorehockey_leaves_whl_standings_unowned():
     # games are unaffected — MatchTV still owns the ЖХЛ calendar
     games = assignment.assign_games(sources, CATALOG.ids())
     assert "hockey/matchtv.whl" in games["matchtv"]
+
+
+def test_stage23_f1_owned_by_jolpica():
+    """Stage 23: racing/f1 belongs to Jolpica for games and standings alike."""
+    sources = _real_sources()
+    assert assignment.assign_games(sources, ["racing/f1"]) == {"jolpica": ["racing/f1"]}
+    assert assignment.assign_standings(sources, ["racing/f1"]) == {"jolpica": ["racing/f1"]}
+    # like volleyball there is no fallback: blocked or missing jolpica means
+    # the league goes unfetched rather than falling back to ESPN's stub
+    blocked = assignment.assign_games(sources, ["racing/f1"], blocked=frozenset({"jolpica"}))
+    assert blocked == {}
+    without = {k: v for k, v in sources.items() if k != "jolpica"}
+    assert assignment.assign_games(without, ["racing/f1"]) == {}
+    assert assignment.assign_standings(without, ["racing/f1"]) == {}
 
 
 def test_disabled_premierleague_falls_back_to_espn():
