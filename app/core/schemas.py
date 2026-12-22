@@ -85,6 +85,8 @@ class CollectSummary(BaseModel):
     day: str
     leagues: list[str]
     games_written: int
+    #: stage 26: owner games that gained their missing score from a secondary source
+    games_supplemented: int = 0
     standings_written: int
     warnings: list[str]
 

@@ -429,7 +429,7 @@ async function renderCollect() {
           <h3>${t("Результат —")} ${esc(s.day)}</h3>
           <div class="provider-row">
             <span class="provider-name">${fmtCount("savedGames", s.games_written)}</span>
-            <span class="provider-meta">${t("лиг:")} ${esc(s.leagues.join(", ")) || "—"}</span>
+            <span class="provider-meta">${s.games_supplemented ? `${t("счёт дополнен:")} ${s.games_supplemented} · ` : ""}${t("лиг:")} ${esc(s.leagues.join(", ")) || "—"}</span>
           </div>
           <div class="provider-row">
             <span class="provider-name">${fmtCount("standingRows", s.standings_written)}</span>
@@ -934,7 +934,7 @@ const endpoints = () => [
       { name: "day", desc: t("необязательно YYYY-MM-DD; пусто = сегодня") },
       { name: "standings", desc: t("необязательно true/false; пусто = следовать настройке «Турнирные таблицы»") },
     ],
-    example: { day: "2026-12-16", leagues: ["hockey/khl", "soccer/rus.1"], games_written: 26, standings_written: 536, warnings: [] },
+    example: { day: "2026-12-16", leagues: ["hockey/khl", "soccer/rus.1"], games_written: 26, games_supplemented: 0, standings_written: 536, warnings: [] },
   },
   {
     method: "GET", path: "/admin/status",

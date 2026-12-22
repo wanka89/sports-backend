@@ -79,6 +79,7 @@ const UI_EN = {
   "Результат —": "Result —",
   "игр записано": "games saved",
   "лиг:": "leagues:",
+  "счёт дополнен:": "scores supplemented:",
   "предупреждений": "warnings",
   "без ошибок": "no errors",
   "Предупреждение": "Warning",
