@@ -260,13 +260,26 @@ _GOALS_RE = re.compile(r"^(\d+)\s*-\s*(\d+)$")
 _PANE_RE = re.compile(r'<div class="tournament-tabs[^"]*"[^>]*data-type="([^"]+)"')
 
 
-def _season(html: str) -> str | None:
+def _season(html: str, sport: str = "") -> str | None:
     """Current season ("2026/2027") from the page's activeTournament embed."""
     i = html.find('"activeTournament"')
     if i < 0:
         return None
     m = re.search(r'"year"\s*:\s*"(\d{4}/\d{4})"', html[i:i + 800])
-    return m.group(1) if m else None
+    if m:
+        return m.group(1)
+    # Fall–spring leagues (Вторая лига) spell the season with a single year
+    # ("2026"); expand with the sport convention — soccer counts the start
+    # year, hockey/basketball the end year.
+    m = re.search(r'"year"\s*:\s*"(\d{4})"', html[i:i + 800])
+    if not m:
+        return None
+    year = int(m.group(1))
+    if sport == "soccer":
+        return f"{year}/{year + 1}"
+    if sport in ("hockey", "basketball"):
+        return f"{year - 1}/{year}"
+    return None
 
 
 def _all_tab(html: str) -> str:
@@ -352,7 +365,7 @@ def parse_standings_html(html: str, league_id: str) -> StandingTable | None:
     the «Группа …» sub-tables are unioned, one conference per group, while
     knockout panels are never grouped.
     """
-    season = _season(html)
+    season = _season(html, league_id.split("/", 1)[0])
     if not season:
         return None
     segment = _all_tab(html)

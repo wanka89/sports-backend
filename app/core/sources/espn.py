@@ -113,13 +113,15 @@ def _get_limiter() -> RateLimiter:
 _YEAR_RANGE_RE = re.compile(r"(\d{2,4})\s*[-/]\s*(\d{2,4})")
 
 
-def _season_key(season: dict | None) -> str | None:
+def _season_key(season: dict | None, sport: str = "") -> str | None:
     """ESPN season -> shared "2026/2027" key.
 
     ``seasonYears`` ("2026-27") is the reliable field; the display name
     ("2026-27 English Premier League") is the fallback. Years may arrive
-    short ("27"), so both halves are expanded. ``season.year`` alone is
-    ambiguous (soccer = start year, hockey = end year) and is not used.
+    short ("27"), so both halves are expanded. Some leagues (MLS) carry only
+    ``year`` and a bare display name ("2027 MLS"): expand it with the sport
+    convention — soccer counts the start year, hockey/basketball the end
+    year — instead of dropping the whole table.
     """
     if not season:
         return None
@@ -129,6 +131,12 @@ def _season_key(season: dict | None) -> str | None:
             def full(year: str) -> str:
                 return year if len(year) == 4 else f"20{year}"
             return f"{full(m.group(1))}/{full(m.group(2))}"
+    year = season.get("year")
+    if isinstance(year, int) and 2000 < year < 2100:
+        if sport == "soccer":
+            return f"{year}/{year + 1}"
+        if sport in ("hockey", "basketball"):
+            return f"{year - 1}/{year}"
     return None
 
 
@@ -351,10 +359,10 @@ def parse_standings(payload: dict, league_id: str) -> StandingTable | None:
     league-wide ranking in payload order; ``division_rank`` restarts inside
     each division.
     """
-    season = _season_key(payload.get("season"))
+    sport = league_id.split("/", 1)[0]
+    season = _season_key(payload.get("season"), sport)
     if not season:
         return None
-    sport = league_id.split("/", 1)[0]
 
     table = StandingTable(league_id=league_id, season=season)
 

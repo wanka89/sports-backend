@@ -143,6 +143,31 @@ def test_season_key_normalises_espn_forms():
     assert _season_key(None) is None
     assert _season_key({"year": 2027}) is None  # bare year is ambiguous — not used
     assert _season_key({"displayName": "2026"}) is None  # baseball single-year: skipped
+    # stage 19: MLS-style payloads carry only a bare year + "2027 MLS"; expand
+    # with the sport convention instead of dropping the whole table
+    assert _season_key({"year": 2027, "displayName": "2027 MLS"}, "soccer") == "2027/2028"
+    assert _season_key({"year": 2027}, "hockey") == "2026/2027"
+    assert _season_key({"year": 2027}, "baseball") is None  # unknown convention: skip
+
+
+def test_parse_standings_soccer_bare_year_season():
+    """Stage 19 live-check: MLS season has no seasonYears ("2027 MLS")."""
+    payload = {
+        "season": {"year": 2027, "displayName": "2027 MLS"},
+        "children": [
+            {"name": "Eastern Conference", "standings": {"entries": [
+                _entry("1", "Chicago Fire FC", gamesPlayed=18, points=28),
+            ]}},
+            {"name": "Western Conference", "standings": {"entries": [
+                _entry("2", "Portland Timbers", gamesPlayed=18, points=27),
+            ]}},
+        ],
+    }
+    table = parse_standings(payload, "soccer/usa.1")
+    assert table is not None
+    assert table.season == "2027/2028"
+    assert [r.conference for r in table.rows] == ["Eastern Conference", "Western Conference"]
+
 
 
 def test_parse_standings_soccer():

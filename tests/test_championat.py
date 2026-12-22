@@ -11,6 +11,7 @@ from app.core import models
 from app.core.sources.base import RateLimiter, SourceBlockedError
 from app.core.sources.championat import (
     ChampionatSource,
+    _season,
     _state,
     parse_day,
     parse_standings_html,
@@ -398,6 +399,22 @@ def test_standings_football_group_tables_union_and_ko_panel_excluded():
     top = table.rows[0]
     assert (top.played, top.won, top.drawn, top.lost) == (28, 21, 3, 4)
     assert (top.goals_for, top.goals_against, top.points) == (56, 23, 66)
+
+
+def test_standings_single_year_season_expands_by_sport():
+    """Stage 19 live-check: Вторая лига Б spells the season "2026" only."""
+    embed = '<script>{"activeTournament":{"year":"2026","tournamentId":"t1"},"menu":[]}</script>'
+    html = (
+        embed
+        + _pane("group",
+                _titled("Группа 1", _GOLD_ROWS, cls="tournament-title _hidden-td", gap=_SCROLL_GAP))
+    )
+    table = parse_standings_html(html, "soccer/rus.2.b")
+    assert table is not None
+    assert table.season == "2026/2027"  # soccer counts the start year
+    # hockey/basketball pages count the end year; unknown sports stay None
+    assert _season(embed, "hockey") == "2025/2026"
+    assert _season(embed, "tennis") is None
 
 
 def test_standings_ko_titles_skipped_on_tabless_pages():
