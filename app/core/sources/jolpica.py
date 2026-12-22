@@ -74,6 +74,11 @@ BASE_URL = "https://api.jolpi.ca/ergast/f1"
 CURRENT_URL = BASE_URL + "/current.json"
 STANDINGS_URL = BASE_URL + "/{season}/driverStandings.json"
 
+#: Jolpica sits behind Cloudflare and 403s browser-spoofing UAs (their TLS
+#: fingerprint doesn't match Chrome) but honours honest bot identities —
+#: verified live 22.12.2026. Never fall back to settings.user_agent here.
+USER_AGENT = "sports-backend/1.0 (+https://github.com/wanka89/sports-backend)"
+
 #: shared politeness limiter (stage-4 rules) — tests swap this for RateLimiter(0)
 _limiter: RateLimiter | None = None
 
@@ -199,7 +204,7 @@ class JolpicaSource(Source):
                  transport: httpx.AsyncBaseTransport | None = None):
         settings = get_settings()
         self._timeout = timeout or settings.http_timeout_seconds
-        self._user_agent = user_agent or settings.user_agent
+        self._user_agent = user_agent or USER_AGENT
         self._transport = transport  # tests inject MockTransport here
         self._race_table: dict = {}  # this pass's RaceTable, for season lookup
 
