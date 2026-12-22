@@ -47,10 +47,16 @@ const context = vm.createContext({
     requests.push({path, options});
     const ru = path.includes("lang=ru");
     let payload;
-    if (path.startsWith("/leagues/standings")) payload = [{
-      position:1, club_name: ru ? "ЦСКА" : "CSKA", season:"2026/2027", conference:"",
-      played:2, won:2, lost:0, points:4, goals_for:6, goals_against:2
-    }];
+    if (path.startsWith("/leagues/standings")) payload = [
+      {position:1, club_name: ru ? "ЦСКА" : "CSKA", season:"2026/2027",
+       conference: ru ? "Западная Конференция" : "Western Conference",
+       division: ru ? "Дивизион Тарасова" : "Tarasov Division", division_rank:1,
+       played:2, won:2, lost:0, points:4, goals_for:6, goals_against:2},
+      {position:2, club_name: ru ? "Спартак" : "Spartak", season:"2026/2027",
+       conference: ru ? "Западная Конференция" : "Western Conference",
+       division: ru ? "Дивизион Боброва" : "Bobrov Division", division_rank:1,
+       played:2, won:1, lost:1, points:3, goals_for:5, goals_against:4},
+    ];
     else if (path.startsWith("/leagues")) payload = [
       {id:"hockey/khl", name:ru ? "КХЛ" : "KHL", sport:"hockey", group:"Hockey"}
     ];
@@ -147,6 +153,90 @@ async function main() {
   // Source data is escaped without going through the UI dictionary.
   assert.match(run('gameCard({state:"pre", start_ms:0, source:"espn", league_name:"КХЛ", home:{name:"ЦСКА <script>"}})'),
     /ЦСКА &lt;script&gt;/);
+
+  // Standings grouping (stage 19): conference → division nesting. Division
+  // sub-rows keep the payload first-appearance order, teams sort by
+  // division_rank inside a division, and the rank tag stays on the team row.
+  run('lang = "ru"');
+  const base = {season:"2026/2027", played:10, won:5, drawn:0, lost:5, points:10, goals_for:30, goals_against:25};
+  const khlRows = [
+    {position:1, club_name:"Спартак", conference:"Западная Конференция", division:"Дивизион Тарасова", division_rank:2, ...base},
+    {position:2, club_name:"ЦСКА", conference:"Западная Конференция", division:"Дивизион Боброва", division_rank:2, ...base},
+    {position:3, club_name:"Металлург", conference:"Восточная Конференция", division:"Дивизион Чернышёва", division_rank:1, ...base},
+    {position:4, club_name:"Локомотив", conference:"Западная Конференция", division:"Дивизион Боброва", division_rank:1, ...base},
+    {position:5, club_name:"Трактор", conference:"Восточная Конференция", division:"Дивизион Чернышёва", division_rank:2, ...base},
+  ];
+  const khl = run("standingsTable(" + JSON.stringify(khlRows) + ', "hockey")');
+  const at = (s) => khl.indexOf(s);
+  assert.match(khl, /[А-Яа-яЁё]/);
+  assert.ok(at("Западная Конференция") < at("Восточная Конференция"), "conference payload order");
+  assert.ok(at("Западная Конференция") < at("Дивизион Тарасова"), "divisions nest inside the conference");
+  assert.ok(at("Дивизион Тарасова") < at("Дивизион Боброва"), "division payload order, not alphabetical");
+  assert.ok(at(">Локомотив<") < at(">ЦСКА<"), "teams sort by division_rank inside a division");
+  assert.ok(khl.includes('<td class="pos">4</td>'), "overall position stays on the team row");
+  assert.ok(khl.includes('<span class="tag">1</span>'), "rank tag on the team row");
+  assert.equal(khl.split("Дивизион Боброва").length - 1, 1, "division name only in the sub-row");
+  assert.equal(khl.split("group-row").length - 1, 5, "2 conference + 3 division rows");
+  assert.equal(khl.split("group-sub").length - 1, 3);
+
+  // English payload renders the same structure without any Cyrillic leakage.
+  run('lang = "en"');
+  const nhlRows = [
+    {position:1, club_name:"Panthers", conference:"Eastern Conference", division:"Metropolitan Division", division_rank:2, ...base},
+    {position:2, club_name:"Capitals", conference:"Eastern Conference", division:"Atlantic Division", division_rank:2, ...base},
+    {position:3, club_name:"Devils", conference:"Western Conference", division:"Central Division", division_rank:1, ...base},
+    {position:4, club_name:"Avalanche", conference:"Eastern Conference", division:"Metropolitan Division", division_rank:1, ...base},
+    {position:5, club_name:"Stars", conference:"Western Conference", division:"Central Division", division_rank:2, ...base},
+  ];
+  const nhl = run("standingsTable(" + JSON.stringify(nhlRows) + ', "hockey")');
+  assert.doesNotMatch(nhl, /[А-Яа-яЁё]/, "no Cyrillic leaks into the English table");
+  assert.ok(nhl.indexOf("Eastern Conference") < nhl.indexOf("Western Conference"));
+  assert.ok(nhl.indexOf("Metropolitan Division") < nhl.indexOf("Atlantic Division"));
+  assert.ok(nhl.indexOf(">Avalanche<") < nhl.indexOf(">Panthers<"), "rank order inside a division");
+  assert.equal(nhl.split("group-sub").length - 1, 3);
+
+  // Regression: plain tables (no conference/division) stay flat, and a
+  // division without a conference keeps the legacy inline "name · rank" tag.
+  const flatRows = [
+    {position:1, club_name:"Zenit", played:2, won:2, drawn:0, lost:0, points:6, goals_for:5, goals_against:1},
+    {position:2, club_name:"CSKA", played:2, won:1, drawn:1, lost:0, points:4, goals_for:3, goals_against:2},
+  ];
+  const flat = run("standingsTable(" + JSON.stringify(flatRows) + ', "soccer")');
+  assert.ok(!flat.includes("group-row"), "plain table has no group rows");
+  assert.ok(flat.indexOf(">Zenit<") < flat.indexOf(">CSKA<"));
+  assert.ok(flat.includes('<td class="num points">6</td>'));
+
+  const inlineRows = [{position:1, club_name:"Спартак", division:"Дивизион Боброва", division_rank:1, ...base}];
+  const inline = run("standingsTable(" + JSON.stringify(inlineRows) + ', "hockey")');
+  assert.ok(!inline.includes("group-row"));
+  assert.ok(inline.includes(">Боброва · 1</span>"), "legacy inline division tag kept");
+
+  // MHL: conference labels carry a tier after an em dash ("—"). Rendering must
+  // survive any dash placement — single-level until divisions arrive, two-level
+  // once the championat split fills division.
+  run('lang = "ru"');
+  const mhlRows = [
+    {position:1, club_name:"Локо", conference:"Западная Конференция — Золотой", ...base},
+    {position:2, club_name:"Алмаз", conference:"Западная Конференция — Серебряный", ...base},
+    {position:3, club_name:"Динамо", conference:"Западная Конференция — Золотой", ...base},
+  ];
+  const mhl = run("standingsTable(" + JSON.stringify(mhlRows) + ', "hockey")');
+  assert.ok(mhl.includes("Западная Конференция — Золотой"), "em dash renders as-is");
+  assert.ok(mhl.includes("Западная Конференция — Серебряный"));
+  assert.equal(mhl.split("group-row").length - 1, 2, "conference rows only");
+  assert.ok(!mhl.includes("group-sub"), "no division sub-rows without division data");
+  assert.ok(!mhl.includes("undefined"));
+
+  const mhlFixed = [
+    {position:1, club_name:"Локо", conference:"Западная Конференция — Золотой", division:"Тир 1", division_rank:1, ...base},
+    {position:2, club_name:"Динамо", conference:"Западная Конференция — Золотой", division:"Тир 1", division_rank:2, ...base},
+    {position:3, club_name:"Алмаз", conference:"Западная Конференция — Золотой", division:"Тир 2", division_rank:1, ...base},
+  ];
+  const mhl2 = run("standingsTable(" + JSON.stringify(mhlFixed) + ', "hockey")');
+  assert.ok(mhl2.includes("Западная Конференция — Золотой"));
+  assert.ok(mhl2.includes(">Тир 1<") && mhl2.includes(">Тир 2<"), "tier sub-rows render");
+  assert.equal(mhl2.split("group-sub").length - 1, 2);
+  assert.ok(mhl2.indexOf(">Локо<") < mhl2.indexOf(">Динамо<"), "rank order inside a tier");
 
   // Language switching saves the choice and keeps the selected calendar filters.
   run('lang = "en"');

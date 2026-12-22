@@ -232,30 +232,60 @@ function gameCard(g) {
 
 // ---------------------------------------------------------------- standings table
 
+// Grouping: conferences render as group rows; when the rows also carry
+// divisions (KHL/NHL/NBA conference × division, MHL conference + tier, soccer
+// groups), divisions nest as sub-rows inside the conference and the team row
+// keeps only the rank tag. Conference-only tables stay single-level, and
+// tables without conferences render flat with the old inline division tag.
 function standingsTable(rows, sport) {
   const goalsLabel = sport === "basketball" ? t("Очки") : sport === "hockey" ? t("Шайбы") : t("Голы");
   const hasDraws = sport === "soccer";
   const byConference = rows.some((r) => r.conference);
+  const byDivision = byConference && rows.some((r) => r.division);
 
   let html = '<div class="table-wrap"><div class="table-scroll"><table class="standings"><thead><tr>' +
     `<th>№</th><th>${t("Клуб")}</th><th>${t("И")}</th>` + (hasDraws ? `<th>${t("Н")}</th>` : "") +
     `<th>${t("В")}</th><th>${t("П")}</th><th>` + goalsLabel + `</th><th>${t("О")}</th></tr></thead><tbody>`;
 
+  const groupRow = (label) => `<tr class="group-row"><td colspan="8">${esc(label)}</td></tr>`;
+  // nested division sub-row: same group styling, indented and lighter
+  const subRow = (label) =>
+    `<tr class="group-row group-sub"><td colspan="8" style="padding-left:30px;color:var(--text-3);font-weight:500">${esc(label)}</td></tr>`;
+  // teams sort inside a division by division_rank, falling back to the overall position
+  const byRank = (a, b) => (a.division_rank ?? a.position) - (b.division_rank ?? b.position);
+
   if (byConference) {
-    const confs = [...new Set(rows.map((r) => r.conference))];
-    for (const conf of confs) {
+    for (const conf of [...new Set(rows.map((r) => r.conference))]) {
       const part = rows.filter((r) => r.conference === conf).sort((a, b) => a.position - b.position);
-      html += `<tr class="group-row"><td colspan="8">${esc(conf)}</td></tr>`;
-      for (const r of part) html += standingsRow(r, hasDraws);
+      html += groupRow(conf);
+      if (!byDivision) {
+        for (const r of part) html += standingsRow(r, hasDraws, false);
+        continue;
+      }
+      // divisions keep their first-appearance order in the payload; rows
+      // without a division inside a conference fall to its end
+      const divs = [...new Set(rows.filter((r) => r.conference === conf).map((r) => r.division).filter(Boolean))];
+      for (const div of divs) {
+        html += subRow(div);
+        for (const r of part.filter((x) => x.division === div).sort(byRank)) html += standingsRow(r, hasDraws, true);
+      }
+      for (const r of part.filter((x) => !x.division)) html += standingsRow(r, hasDraws, false);
     }
   } else {
-    for (const r of rows) html += standingsRow(r, hasDraws);
+    for (const r of rows) html += standingsRow(r, hasDraws, false);
   }
   return html + "</tbody></table></div></div>";
 
-  function standingsRow(r, hasDraws) {
+  function standingsRow(r, hasDraws, nested) {
     const goals = r.goals_for != null && r.goals_against != null ? `${r.goals_for}:${r.goals_against}` : "—";
-    const divTag = r.division ? `<span class="tag">${esc(r.division.replace(/^(?:\u0414\u0438\u0432\u0438\u0437\u0438\u043e\u043d|Division)\s*/i, ""))}${r.division_rank ? ` · ${r.division_rank}` : ""}</span>` : "";
+    // nested mode moves the division name into the sub-row, so the inline tag
+    // only repeats the rank; flat mode keeps the old "division · rank" tag
+    let divTag = "";
+    if (nested) {
+      if (r.division_rank != null) divTag = `<span class="tag">${r.division_rank}</span>`;
+    } else if (r.division) {
+      divTag = `<span class="tag">${esc(r.division.replace(/^(?:\u0414\u0438\u0432\u0438\u0437\u0438\u043e\u043d|Division)\s*/i, ""))}${r.division_rank ? ` · ${r.division_rank}` : ""}</span>`;
+    }
     const logo = r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy">` : "";
     return `<tr>
       <td class="pos">${r.position}</td>
