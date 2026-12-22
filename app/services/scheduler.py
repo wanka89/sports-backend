@@ -50,7 +50,10 @@ class CollectionScheduler:
         ]
 
     async def _perform(self, name: str) -> None:
-        today = dt.datetime.now(dt.UTC).date()
+        # the product calendar is Moscow time (stage 27): during the
+        # 00:00–02:59 MSK window a UTC "today" would ask the MSK-keyed day
+        # feeds (MatchTV/Championat/...) for yesterday and skip the night.
+        today = collector.moscow_today()
         if name == "live":
             days, wants_standings = [today], False
         elif name == "scheduled":
@@ -67,8 +70,9 @@ class CollectionScheduler:
         for day in days:
             summary = await collector.collect(day=day.isoformat(), standings=standings)
             log.info(
-                "scheduler %s pass day=%s games=%d standings=%d warnings=%d",
+                "scheduler %s pass day=%s games=%d supplemented=%d standings=%d warnings=%d",
                 name, day.isoformat(), summary["games_written"],
+                summary.get("games_supplemented", 0),
                 summary["standings_written"], len(summary["warnings"]),
             )
         # after the history pass: repair games stuck live on earlier days

@@ -72,7 +72,7 @@ async def test_scheduler_runs_due_passes(monkeypatch):
     async def fake_collect(day=None, standings=True):
         calls.append((day, standings))
         return {"day": day, "games_written": 0, "standings_written": 0,
-                "warnings": [], "leagues": []}
+                "games_supplemented": 0, "warnings": [], "leagues": []}
 
     monkeypatch.setattr(collector, "collect", fake_collect)
     # the history pass also prunes past the retention window — stub it out here
@@ -101,7 +101,7 @@ async def test_scheduler_runs_due_passes(monkeypatch):
     assert fired == ["live", "scheduled", "history"]
     assert len(calls) == 4  # live: today, scheduled: today+tomorrow, history: yesterday
 
-    today = dt.datetime.now(dt.UTC).date()
+    today = collector.moscow_today()  # stage 27: the scheduler runs on Moscow days
     days = {c[0] for c in calls}
     assert days == {
         today.isoformat(),
@@ -117,6 +117,16 @@ async def test_scheduler_runs_due_passes(monkeypatch):
     assert fired == ["live"]  # only live crossed its 10 s interval
     assert purged["n"] == 1  # exactly one prune, on the history pass
     assert repaired["n"] == 1  # and exactly one stale-live repair, same pass
+
+
+def test_moscow_today_rolls_at_msk_midnight():
+    """stage 27: the product calendar flips at 00:00 MSK, not at UTC midnight —
+    during 21:00–23:59 UTC (00:00–02:59 MSK next day) the passes must ask the
+    MSK-keyed feeds for the *new* Moscow day."""
+    late_utc = dt.datetime(2026, 12, 22, 22, 30, tzinfo=dt.UTC)
+    assert collector.moscow_today(late_utc) == dt.date(2026, 12, 23)
+    early_utc = dt.datetime(2026, 12, 22, 10, 0, tzinfo=dt.UTC)
+    assert collector.moscow_today(early_utc) == dt.date(2026, 12, 22)
 
 
 async def test_blocked_error_records_one_hour_block(tmp_path, monkeypatch):

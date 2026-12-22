@@ -386,6 +386,40 @@ async def test_repair_stale_live_refetches_owner_day(tmp_path, monkeypatch):
     session.close()
 
 
+async def test_repair_groups_utc_source_by_utc_day(tmp_path, monkeypatch):
+    """stage 27: repair must refetch a non-MSK owner's feed by *its own*
+    calendar day. A game that starts 23:30 UTC already belongs to the next
+    Moscow day — grouping espn by Moscow date would request the wrong day."""
+    _db_setup(tmp_path, monkeypatch)
+    start = dt.datetime(2026, 12, 20, 23, 30, tzinfo=dt.UTC)  # MSK: 21.12 02:30
+    session = get_session()
+    session.add(models.Game(
+        id="espn:soccer:777", league_id="soccer/eng.1", source="espn",
+        start_ms=int(start.timestamp() * 1000), state="live", title="t"))
+    session.commit()
+
+    fetched: list[tuple] = []
+
+    class EspnStub:
+        name = "espn"
+
+        async def fetch(self, leagues, day):
+            fetched.append((list(leagues), day))
+            return SourceResult(provider=self.name, games=[])
+
+        async def fetch_standings(self, league_id):
+            return None
+
+    monkeypatch.setitem(collector._SOURCE_POOL, "espn", lambda: EspnStub())
+    # today=22.12 -> cutoff 21.12 00:00 UTC; the row (20.12 23:30 UTC) is stale
+    repaired = await collector.repair_stale_live(session, dt.date(2026, 12, 22))
+
+    assert repaired == 1
+    assert fetched == [(["soccer/eng.1"], "2026-12-20")], \
+        "UTC-keyed sources group by UTC day, not by Moscow"
+    session.close()
+
+
 async def test_repair_skips_disabled_source(tmp_path, monkeypatch):
     _db_setup(tmp_path, monkeypatch)
     from app.services import runtime_settings

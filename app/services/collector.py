@@ -45,8 +45,28 @@ log = logging.getLogger(__name__)
 #: a day in milliseconds — the retention window's unit
 _DAY_MS = 86_400_000
 
-#: championat/matchtv day feeds are keyed by Moscow date (stage 26 repair)
+#: day feeds keyed by Moscow date — Russian providers stamp their date-keyed
+#: feeds with local wall time (MatchTV stamps +03:00, Championat is Moscow
+#: wall time, sports.ru/Scorelive likewise). Everything else (the ESPN
+#: scoreboard, Premier League's London kickoffs, Jolpica) advances on UTC.
 _MOSCOW = dt.timezone(dt.timedelta(hours=3))
+_MSK_DAY_FEEDS = frozenset({"matchtv", "championat", "sportsru", "scorelive"})
+
+
+def _feed_tz(source_name: str) -> dt.tzinfo:
+    """Calendar a provider's day feed advances on (stage 27)."""
+    return _MOSCOW if source_name in _MSK_DAY_FEEDS else dt.UTC
+
+
+def moscow_today(now: dt.datetime | None = None) -> dt.date:
+    """The product calendar day (Moscow).
+
+    The frontend and the day feeds (MatchTV/Championat among them) are keyed
+    by Moscow date, so the scheduler derives live/scheduled/history days from
+    this rather than UTC — during the 00:00–02:59 MSK window a UTC ``today``
+    would ask MSK feeds for yesterday's date and skip the night's games.
+    """
+    return (now or dt.datetime.now(dt.UTC)).astimezone(_MOSCOW).date()
 
 #: stale-live repair (stage 26): how many past days one pass may refetch
 _REPAIR_MAX_DAYS_PER_PASS = 4
@@ -104,11 +124,12 @@ async def repair_stale_live(session: Session, today: dt.date) -> int:
     a match still "in play" when its day slipped by never gets revisited —
     and owner feeds do keep stale rows live for hours (MatchTV holds finished
     MHL/VHL games at ``LIVE`` with ``score: null`` long after the whistle).
-    This groups such rows by (source, Moscow start date), refetches the
-    owner's day feed for the most recent stale days (capped per source),
-    supplements score gaps through the secondary chain like a normal pass
-    and persists on top: the upsert by id flips each row to its real end
-    state with the final score. Disabled/unknown/blocked sources are
+    This groups such rows by (source, start date in that source's feed
+    timezone — Moscow for the Russian feeds, UTC for the rest, stage 27),
+    refetches the owner's day feed for the most recent stale days (capped
+    per source), supplements score gaps through the secondary chain like a
+    normal pass and persists on top: the upsert by id flips each row to its
+    real end state with the final score. Disabled/unknown/blocked sources are
     skipped; the next history pass retries them.
     """
     cutoff_ms = int(
@@ -128,7 +149,8 @@ async def repair_stale_live(session: Session, today: dt.date) -> int:
     for g in stale:
         if not flags.get(g.source, False):
             continue
-        day_str = dt.datetime.fromtimestamp(g.start_ms / 1000, _MOSCOW).date().isoformat()
+        day_str = dt.datetime.fromtimestamp(
+            g.start_ms / 1000, _feed_tz(g.source)).date().isoformat()
         groups.setdefault(g.source, {}).setdefault(day_str, set()).add(g.league_id)
         counts.setdefault(g.source, {}).setdefault(day_str, 0)
         counts[g.source][day_str] += 1
@@ -235,7 +257,7 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
     to the leagues the frontend registered via /frontend/subscriptions.
     """
     if day is None:
-        day = dt.datetime.now(dt.UTC).date().isoformat()
+        day = moscow_today().isoformat()
 
     summary: dict = {
         "day": day,
