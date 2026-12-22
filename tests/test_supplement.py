@@ -281,6 +281,59 @@ async def test_no_supplement_fetch_without_gaps(tmp_path, monkeypatch):
     assert supp.calls == [], "no gaps means no extra request"
 
 
+async def test_repair_supplements_when_owner_feed_still_lags(tmp_path, monkeypatch):
+    """stage 26 follow-up: repair is the last chance for the day, so a
+    lagging owner feed (live+null) is supplemented before persist — the
+    row ends post with the secondary's final score."""
+    _db_setup(tmp_path, monkeypatch)
+    start = dt.datetime.now(dt.UTC) - dt.timedelta(days=3)
+    session = get_session()
+    session.add(models.Game(
+        id="matchtv:hockey:552669751", league_id=MHL, source="matchtv",
+        start_ms=int(start.timestamp() * 1000), state="live",
+        title=f"{HOME} - {AWAY}"))
+    session.commit()
+
+    owner = OwnerSource()  # still live + null scores
+    supp = _supp_source("championat")  # post 3:2
+    monkeypatch.setitem(collector._SOURCE_POOL, "matchtv", lambda: owner)
+    monkeypatch.setattr(collector, "get_sources", lambda: [owner, supp])
+
+    repaired = await collector.repair_stale_live(session, dt.datetime.now(dt.UTC).date())
+
+    assert repaired == 1
+    assert supp.calls, "the lagging owner feed must trigger one supplement fetch"
+    session.expire_all()
+    row = session.get(models.Game, "matchtv:hockey:552669751")
+    assert row.state == "post", "repair supplements a lagging feed before persist"
+    assert row.home_score == "3" and row.away_score == "2"
+    session.close()
+
+
+async def test_collect_survives_broken_merge(tmp_path, monkeypatch):
+    """A bug inside supplement.merge must degrade to a warning, not sink
+    the owner's whole pass (same contract as a broken supplement fetch)."""
+    _db_setup(tmp_path, monkeypatch)
+    supp = _supp_source("championat")
+    monkeypatch.setattr(collector, "get_sources", lambda: [OwnerSource(), supp])
+
+    def boom(owner_games, supp_games):
+        raise RuntimeError("merge bug")
+
+    monkeypatch.setattr(collector.supplement, "merge", boom)
+
+    summary = await collector.collect(day="2026-12-22", standings=False)
+
+    assert summary["games_supplemented"] == 0
+    assert summary["games_written"] == 1, "the owner's pass must still succeed"
+    assert any("supplement merge failed" in w for w in summary["warnings"])
+
+    session = get_session()
+    row = session.get(models.Game, "matchtv:hockey:552669751")
+    assert row.state == "live" and row.home_score is None
+    session.close()
+
+
 # ------------------------------------------------------------------ stale-live repair
 
 

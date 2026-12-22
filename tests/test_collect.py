@@ -74,6 +74,51 @@ def test_persist_and_serve(tmp_path, monkeypatch):
         assert one["id"] == "soccer/zenit" and one["name"] == "Зенит"
 
 
+def test_persist_never_regresses_known_score_to_null(tmp_path, monkeypatch):
+    """stage 26 follow-up: a lagging owner feed must not wipe a stored score.
+
+    MatchTV keeps started games at ``live`` with ``score: null`` for hours;
+    once a score is known (own feed or supplement), a later pass whose feed
+    still lags must not regress the row back to a null score. A fresh
+    ``pre`` row may still clear it legitimately (postponement/reschedule).
+    """
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "t.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    persist(session, _sample_result())  # live, 2:1 known
+
+    def lagging(state: str) -> SourceResult:
+        return SourceResult(
+            provider="sportsru",
+            games=[GameRecord(
+                id="sportsru:soccer:9001", league_id="soccer/rus.1", source="sportsru",
+                start_ms=_ms(16, 18), state=state, status_text=None,
+                home=SideRecord(provider="sportsru", provider_id="zenit", name="Зенит"),
+                away=SideRecord(provider="sportsru", provider_id="cska", name="ЦСКА"),
+            )],
+            clubs=[],
+        )
+
+    persist(session, lagging("live"))  # owner feed regressed to null scores
+    session.expire_all()
+    row = session.get(models.Game, "sportsru:soccer:9001")
+    assert row.home_score == "2" and row.away_score == "1", \
+        "a lagging started-game row keeps the known score"
+
+    persist(session, lagging("pre"))  # reschedule legitimately clears it
+    session.expire_all()
+    row = session.get(models.Game, "sportsru:soccer:9001")
+    assert row.state == "pre"
+    assert row.home_score is None and row.away_score is None
+    session.close()
+
+
 def _standings_table(season: str) -> StandingTable:
     return StandingTable(
         league_id="soccer/rus.1",

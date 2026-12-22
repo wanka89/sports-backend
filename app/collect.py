@@ -334,8 +334,18 @@ def persist(session: Session, result: SourceResult, *, games: bool = True, clubs
             game.time_valid = g.time_valid
             game.home_club_id = home_id
             game.away_club_id = away_id
-            game.home_score = g.home.score if g.home else None
-            game.away_score = g.away.score if g.away else None
+            home_score = g.home.score if g.home else None
+            away_score = g.away.score if g.away else None
+            if existing is not None and g.state != "pre":
+                # stage 26: a lagging owner feed must not regress a known
+                # score back to null (MatchTV holds started games at
+                # live+null for hours while the score is known elsewhere);
+                # a fresh ``pre`` row may still clear scores legitimately
+                # (postponement / reschedule).
+                home_score = home_score if home_score is not None else existing.home_score
+                away_score = away_score if away_score is not None else existing.away_score
+            game.home_score = home_score
+            game.away_score = away_score
             if g.home and g.away:
                 game.winner = _winner_home_away(g.home, g.away)
             game.updated_ms = _now_ms()

@@ -105,10 +105,11 @@ async def repair_stale_live(session: Session, today: dt.date) -> int:
     and owner feeds do keep stale rows live for hours (MatchTV holds finished
     MHL/VHL games at ``LIVE`` with ``score: null`` long after the whistle).
     This groups such rows by (source, Moscow start date), refetches the
-    owner's day feed for the most recent stale days (capped per source) and
-    persists on top: the upsert by id flips each row to its real end state
-    with the final score. Disabled/unknown/blocked sources are skipped; the
-    next history pass retries them.
+    owner's day feed for the most recent stale days (capped per source),
+    supplements score gaps through the secondary chain like a normal pass
+    and persists on top: the upsert by id flips each row to its real end
+    state with the final score. Disabled/unknown/blocked sources are
+    skipped; the next history pass retries them.
     """
     cutoff_ms = int(
         dt.datetime.combine(today - dt.timedelta(days=1), dt.time.min, dt.UTC).timestamp() * 1000
@@ -154,11 +155,37 @@ async def repair_stale_live(session: Session, today: dt.date) -> int:
             except Exception as exc:  # noqa: BLE001 - one broken day must not stop the repair
                 log.warning("repair: %s fetch failed for %s: %s", src_name, day_str, exc)
                 continue
+            # stage 26 follow-up: this repair is the last chance for the day —
+            # the live/history passes no longer cover it — so a lagging owner
+            # feed (live+null) gets the same supplementation a normal pass
+            # enjoys before the rows are persisted on top.
+            if any(supplement.needs_scores(g) for g in result.games):
+                supp_sources, supp_blocked = _supp_context(session)
+                try:
+                    await _supplement_gaps(session, source, result, day_str,
+                                           supp_sources, supp_blocked, {"warnings": []})
+                except Exception as exc:  # noqa: BLE001 - supplement must never sink the repair
+                    log.warning("repair: %s supplementation failed for %s: %s",
+                                src_name, day_str, exc)
             persist(session, result, games=True, clubs=False)
             repaired += counts[src_name][day_str]
             log.info("repair: %s day=%s refetched for %d stale live row(s)",
                      src_name, day_str, counts[src_name][day_str])
     return repaired
+
+
+def _supp_context(session: Session) -> tuple[Mapping[str, Source], frozenset[str]]:
+    """Enabled + unblocked source map for supplement lookups (stage 26).
+
+    Mirrors ``collect()``'s view of the world (runtime-disabled providers and
+    currently blocked ones excluded) so the repair pass supplements through
+    exactly the same chain as a normal collection pass.
+    """
+    flags = get_provider_flags(session, _SOURCE_POOL)
+    disabled = {name for name, on in flags.items() if not on}
+    sources = {name: s for name, s in ((s.name, s) for s in get_sources())
+               if name not in disabled}
+    return sources, frozenset(_blocked_names(session, sources))
 
 
 def _record_source_state(session: Session, provider: str, warnings: list[str], blocked: bool) -> None:
@@ -388,6 +415,10 @@ async def _supplement_gaps(session: Session, source: Source, result: SourceResul
             summary["warnings"].append(f"{name} supplement fetch failed ({', '.join(lids)}): {exc}")
             continue
         before = touched
-        touched += supplement.merge(result.games, supp_result.games)
+        try:
+            touched += supplement.merge(result.games, supp_result.games)
+        except Exception as exc:  # noqa: BLE001 - a broken merge must not sink the owner's pass
+            summary["warnings"].append(f"{name} supplement merge failed: {exc}")
+            continue
         log.debug("%s supplemented %d score gap(s) into %s", name, touched - before, source.name)
     return touched
