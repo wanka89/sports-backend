@@ -26,6 +26,24 @@
 
 * { box-sizing: border-box; }
 
+/* stage 30: one visible focus ring for every interactive control */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid rgba(245, 158, 11, 0.7);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 html, body {
   margin: 0;
   background: var(--bg);
@@ -128,6 +146,11 @@ html, body {
 .content {
   flex: 1;
   min-width: 0;
+  /* cap the reading width so tables and card grids don't stretch into
+     ribbons on ultrawide monitors (stage 30) */
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
   padding: 32px 40px 48px;
 }
 
@@ -239,6 +262,57 @@ html, body {
 }
 .checkbox input { accent-color: var(--accent); }
 
+/* stage 30: collect-view checkboxes render as small iOS-like switches */
+.checkbox.toggle { user-select: none; }
+.checkbox.toggle input {
+  appearance: none;
+  width: 34px; height: 20px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  position: relative;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.checkbox.toggle input::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.checkbox.toggle input:checked { background: var(--ok-soft); border-color: rgba(16, 185, 129, 0.4); }
+.checkbox.toggle input:checked::after { transform: translateX(14px); background: var(--ok); }
+
+/* stage 30: shared spinner (provider tiles, busy primary button) */
+.spinner {
+  display: inline-block;
+  width: 10px; height: 10px;
+  border: 2px solid rgba(245, 158, 11, 0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  vertical-align: -1px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.btn.is-busy { opacity: 0.8; }
+.btn.is-busy::before {
+  content: "";
+  display: inline-block;
+  width: 11px; height: 11px;
+  margin-right: 8px;
+  border: 2px solid rgba(10, 10, 12, 0.3);
+  border-top-color: rgba(10, 10, 12, 0.85);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  vertical-align: -1px;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -279,6 +353,18 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 .stat-label { font-size: 12px; color: var(--text-3); }
+
+/* stage 30: overview stat cards pair an icon chip with the number */
+.stat-card { display: flex; align-items: center; gap: 14px; }
+.stat-icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+.stat.is-bad .stat-value { color: #f87171; }
 
 .span-3 { grid-column: span 3; }
 .span-4 { grid-column: span 4; }
@@ -336,6 +422,77 @@ html, body {
 .provider-meta { font-size: 12px; color: var(--text-3); text-align: right; }
 .provider-meta .err { color: #f87171; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* stage 30: small per-provider tiles (overview + collect views) */
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+.ptile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.ptile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ptile-name {
+  font: 600 12px var(--mono);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ptile-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font: 500 10px var(--mono);
+  color: var(--text-3);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.ptile-meta { font-size: 11px; color: var(--text-3); }
+.ptile-err {
+  font-size: 11px; color: #f87171;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.ptile.is-ok { border-color: rgba(16, 185, 129, 0.35); }
+.ptile.is-ok .ptile-badge { color: #34d399; border-color: rgba(16, 185, 129, 0.3); background: var(--ok-soft); }
+.ptile.is-bad { border-color: rgba(239, 68, 68, 0.35); }
+.ptile.is-bad .ptile-badge { color: #f87171; border-color: rgba(239, 68, 68, 0.3); background: var(--bad-soft); }
+.ptile.is-warn { border-color: rgba(245, 158, 11, 0.4); }
+.ptile.is-warn .ptile-badge { color: var(--accent); border-color: rgba(245, 158, 11, 0.35); background: var(--accent-soft); }
+.ptile.is-run { border-color: rgba(245, 158, 11, 0.45); }
+.ptile.is-run .ptile-badge { color: var(--accent); border-color: rgba(245, 158, 11, 0.35); background: var(--accent-soft); }
+.ptile.is-mute { opacity: 0.55; }
+
+/* stage 30: manual-collection result — stat tiles + collapsible warnings */
+.result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.result-leagues { font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+.warn-details { margin-top: 12px; border-top: 1px solid var(--border-soft); padding-top: 10px; }
+.warn-details summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 12px; font-weight: 600;
+  color: var(--accent);
+}
+.warn-details summary:hover { text-decoration: underline; }
+.warn-item {
+  margin-top: 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid rgba(239, 68, 68, 0.4);
+  font-size: 12px; color: #f87171;
+  overflow-wrap: anywhere;
+}
+
 /* definition-list rows: label left, short value right (scheduler card etc.) */
 .kv-list { display: flex; flex-direction: column; }
 .kv-row {
@@ -371,17 +528,39 @@ html, body {
 .sport-group { margin-bottom: 20px; }
 .sport-group:last-child { margin-bottom: 0; }
 
-/* tight card: time hugs the edge, names and score sit close together */
+/* tight card: league strip on top, time hugs the edge, names and score
+   sit close together (stage 30: the league moved from a flat footer to a
+   header strip — name caps left, source right) */
 .game-card {
   display: grid;
   grid-template-columns: 56px 1fr auto;
   align-items: center;
-  gap: 6px 10px;
+  gap: 8px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 14px 16px;
+  padding: 10px 16px 14px;
 }
+
+/* live games carry a green left edge so they pop out of the list */
+.game-card.is-live { border-left: 3px solid rgba(16, 185, 129, 0.65); }
+
+.game-league {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.game-league-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-league-src { font-family: var(--mono); flex: 0 0 auto; }
 
 .game-time {
   font: 500 13px var(--mono);
@@ -444,15 +623,6 @@ html, body {
 /* period/minute of a live game, under the score */
 .game-status { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
-/* league label: footer strip across the whole card */
-.game-league {
-  grid-column: 1 / -1;
-  font-size: 11px;
-  color: var(--text-3);
-  border-top: 1px solid var(--border-soft);
-  padding-top: 8px;
-}
-
 /* --------------------------------------------------------------- standings */
 
 .table-wrap {
@@ -462,11 +632,12 @@ html, body {
   overflow: hidden;
 }
 
-.table-scroll { overflow-x: auto; }
+.table-scroll { overflow: auto; max-height: 72vh; }
 
 table.standings {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate; /* collapse eats sticky-cell borders */
+  border-spacing: 0;
   font-size: 13px;
 }
 
@@ -479,7 +650,16 @@ table.standings {
   text-transform: uppercase;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
+  /* stage 30: header stays put while the body scrolls */
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
 }
+
+/* stage 30: numeric headers align with their right-aligned cells —
+   left-aligned <th> over right-aligned td.num was the misalignment */
+.standings th.th-num { text-align: right; }
 
 .standings td {
   padding: 10px 14px;
@@ -494,6 +674,30 @@ table.standings {
 .standings td.num { font-family: var(--mono); text-align: right; }
 .standings td.pos { font-family: var(--mono); color: var(--text-3); }
 .standings td.points { font-weight: 600; color: var(--text); }
+
+/* stage 30: sticky identity columns — № and club stay visible while the
+   numeric columns scroll sideways on narrow screens */
+.standings th.stick-l,
+.standings td.stick-l {
+  position: sticky;
+  background: var(--surface);
+}
+/* corner headers stick both ways and must stay above every body cell */
+.standings th.stick-l { top: 0; z-index: 4; }
+.standings td.stick-l { z-index: 1; }
+.standings th.stick-l:first-child,
+.standings td.pos { width: 48px; min-width: 48px; }
+.standings .pos.stick-l { left: 0; }
+.standings .club-stick.stick-l { left: 48px; }
+.standings .club-stick.stick-l::after {
+  content: "";
+  position: absolute;
+  top: 0; right: 0;
+  width: 1px; height: 100%;
+  background: var(--border-soft);
+}
+/* the sticky № cell of a group row keeps the group tint under it */
+.standings .group-row td.stick-l { background: var(--surface-2); }
 
 .standings .group-row td {
   background: var(--surface-2);

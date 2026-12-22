@@ -121,6 +121,12 @@ const ICON = {
   chevR: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
   pause: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>',
   play: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.54.84l11.3-7.2a1 1 0 0 0 0-1.68L8.54 3.96A1 1 0 0 0 7 4.8Z"/></svg>',
+  check:    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  x:        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+  database: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg>',
+  users:    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 4 4"/></svg>',
+  list:     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>',
+  globe:    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
 };
 
 function skeleton(n) {
@@ -367,8 +373,9 @@ const STATE_RANK = { live: 0, pre: 1, post: 2 };
 const sortGames = (list) =>
   [...list].sort((a, b) => (STATE_RANK[a.state] - STATE_RANK[b.state]) || (a.start_ms - b.start_ms));
 
-// Game card. The league label always travels with the card — lists are grouped
-// by sport, not by league.
+// Game card. The league label travels with the card as a header strip (stage
+// 30: the old footer read flat on wide screens) — lists are grouped by sport,
+// not by league.
 function gameCard(g) {
   const logo = (s) => s.logo_url ? `<img class="side-logo" src="${esc(s.logo_url)}" alt="" loading="lazy">` : "";
   const side = (s, isWinner) => s
@@ -383,13 +390,14 @@ function gameCard(g) {
   const showDay = fmtDay(g.start_ms) !== fmtDay(Date.now());
   // starting within the hour: highlight the time so "about to start" games stand out
   const soon = g.state === "pre" && g.start_ms - Date.now() < 3_600_000;
-  // league travels with the card as a footer strip — the name column stays wide
-  const league = `${esc(g.league_name)} · ${esc(g.source)}`;
-  return `<div class="game-card">
+  return `<div class="game-card${g.state === "live" ? " is-live" : ""}">
+    <div class="game-league">
+      <span class="game-league-name">${esc(g.league_name)}</span>
+      <span class="game-league-src">${esc(g.source)}</span>
+    </div>
     <div class="game-time"><span${soon ? ' class="is-soon"' : ""}>${fmtTime(g.start_ms)}</span>${showDay ? `<span class="day">${esc(fmtDay(g.start_ms))}</span>` : ""}</div>
     <div class="game-sides">${side(g.home, g.winner === "home")}${side(g.away, g.winner === "away")}</div>
     <div class="game-meta">${badge}<div class="game-score">${score}</div>${status}</div>
-    <div class="game-league">${league}</div>
   </div>`;
 }
 
@@ -419,12 +427,12 @@ function standingsTable(rows, sport) {
     const body = rows
       .slice().sort((a, b) => a.position - b.position)
       .map((r) =>
-        `<tr><td class="pos">${r.position}</td>${move(r)}` +
-        `<td>${r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy">` : ""}<span class="name">${esc(r.club_name)}</span></td>` +
+        `<tr><td class="pos stick-l">${r.position}</td>${move(r)}` +
+        `<td class="club-stick stick-l"><div class="club-cell">${r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy">` : ""}<span class="name">${esc(r.club_name)}</span></div></td>` +
         `<td class="num points">${r.points}</td></tr>`)
       .join("");
     return `<div class="table-wrap"><div class="table-scroll"><table class="standings"><thead><tr>` +
-      `<th>№</th><th>±</th><th>${t("Игрок")}</th><th>${t("Очки рейтинга")}</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+      `<th class="stick-l">№</th><th class="th-num">±</th><th class="club-stick stick-l">${t("Игрок")}</th><th class="th-num">${t("Очки рейтинга")}</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
   }
 
   const goalsLabel = sport === "basketball" ? t("Очки") : sport === "hockey" ? t("Шайбы") : t("Голы");
@@ -433,8 +441,8 @@ function standingsTable(rows, sport) {
   const byDivision = byConference && rows.some((r) => r.division);
 
   let html = '<div class="table-wrap"><div class="table-scroll"><table class="standings"><thead><tr>' +
-    `<th>№</th><th>${t("Клуб")}</th><th>${t("И")}</th>` + (hasDraws ? `<th>${t("Н")}</th>` : "") +
-    `<th>${t("В")}</th><th>${t("П")}</th><th>` + goalsLabel + `</th><th>${t("О")}</th></tr></thead><tbody>`;
+    `<th class="stick-l">№</th><th class="club-stick stick-l">${t("Клуб")}</th><th class="th-num">${t("И")}</th>` + (hasDraws ? `<th class="th-num">${t("Н")}</th>` : "") +
+    `<th class="th-num">${t("В")}</th><th class="th-num">${t("П")}</th><th class="th-num">${goalsLabel}</th><th class="th-num">${t("О")}</th></tr></thead><tbody>`;
 
   const groupRow = (label) => `<tr class="group-row"><td colspan="8">${esc(label)}</td></tr>`;
   // nested division sub-row: same group styling, indented and lighter
@@ -477,8 +485,8 @@ function standingsTable(rows, sport) {
     }
     const logo = r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy">` : "";
     return `<tr>
-      <td class="pos">${r.position}</td>
-      <td><div class="club-cell">${logo}<span class="name">${esc(r.club_name)}</span>${divTag}</div></td>
+      <td class="pos stick-l">${r.position}</td>
+      <td class="club-stick stick-l"><div class="club-cell">${logo}<span class="name">${esc(r.club_name)}</span>${divTag}</div></td>
       <td class="num">${r.played}</td>${hasDraws ? `<td class="num">${r.drawn}</td>` : ""}
       <td class="num">${r.won}</td><td class="num">${r.lost}</td>
       <td class="num">${esc(goals)}</td>
@@ -505,6 +513,39 @@ function providerRows(providers) {
   return rows.join("");
 }
 
+// stage 30: small per-provider tiles (overview + collect). `pass` tracks one
+// manual collection run — { startedAt, running }: while running, active tiles
+// spin; afterwards last_ok_ms >= startedAt earns the green check (the backend
+// bumps last_ok_ms only on a clean pass), blocks/disables/skips are marked too.
+function providerTiles(providers, pass = null) {
+  const tileState = (p) => {
+    if (pass?.running) {
+      if (p.blocked) return { cls: "is-bad", label: t("блок"), icon: ICON.x };
+      if (!p.enabled) return { cls: "is-mute", label: t("выключен"), icon: "" };
+      return { cls: "is-run", label: t("идёт"), icon: `<span class="spinner" aria-hidden="true"></span>` };
+    }
+    if (pass?.startedAt) {
+      if (p.blocked) return { cls: "is-bad", label: t("блок"), icon: ICON.x };
+      if (!p.enabled) return { cls: "is-mute", label: t("выключен"), icon: "" };
+      if (p.last_ok_ms >= pass.startedAt) return { cls: "is-ok", label: t("завершён"), icon: ICON.check };
+      if (p.last_error) return { cls: "is-warn", label: t("с ошибками"), icon: ICON.x };
+      return { cls: "is-mute", label: t("пропущен"), icon: "" };
+    }
+    if (p.blocked) return { cls: "is-bad", label: t("блок"), icon: ICON.x };
+    if (!p.enabled) return { cls: "is-mute", label: t("выключен"), icon: "" };
+    if (p.last_ok_ms) return { cls: "is-ok", label: t("онлайн"), icon: "" };
+    return { cls: "is-mute", label: t("ещё не запускался"), icon: "" };
+  };
+  return `<div class="provider-grid">` + providers.map((p) => {
+    const s = tileState(p);
+    return `<div class="ptile ${s.cls}">
+      <div class="ptile-top"><span class="ptile-name">${esc(p.name)}</span><span class="ptile-badge">${s.icon}${esc(s.label)}</span></div>
+      <div class="ptile-meta">${fmtAgo(p.last_ok_ms)}</div>
+      ${p.last_error ? `<div class="ptile-err" title="${esc(p.last_error)}">${esc(p.last_error)}</div>` : ""}
+    </div>`;
+  }).join("") + `</div>`;
+}
+
 // ---------------------------------------------------------------- views: overview
 
 async function renderOverview() {
@@ -524,19 +565,15 @@ async function renderOverview() {
 
   $("#view").innerHTML = `
     <div class="grid grid-gap">
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.games}</span><span class="stat-label">${countLabel("storedGames", st.games)}</span></div></div>
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.clubs}</span><span class="stat-label">${countLabel("clubs", st.clubs)}</span></div></div>
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.standings_rows}</span><span class="stat-label">${countLabel("standingRows", st.standings_rows)}</span></div></div>
-      <div class="card span-3"><div class="stat"><span class="stat-value">${st.league_count}</span><span class="stat-label">${countLabel("catalogLeagues", st.league_count)}</span></div></div>
+      <div class="card span-3 stat-card"><span class="stat-icon">${ICON.database}</span><div class="stat"><span class="stat-value">${st.games}</span><span class="stat-label">${countLabel("storedGames", st.games)}</span></div></div>
+      <div class="card span-3 stat-card"><span class="stat-icon">${ICON.users}</span><div class="stat"><span class="stat-value">${st.clubs}</span><span class="stat-label">${countLabel("clubs", st.clubs)}</span></div></div>
+      <div class="card span-3 stat-card"><span class="stat-icon">${ICON.list}</span><div class="stat"><span class="stat-value">${st.standings_rows}</span><span class="stat-label">${countLabel("standingRows", st.standings_rows)}</span></div></div>
+      <div class="card span-3 stat-card"><span class="stat-icon">${ICON.globe}</span><div class="stat"><span class="stat-value">${st.league_count}</span><span class="stat-label">${countLabel("catalogLeagues", st.league_count)}</span></div></div>
     </div>
     <div class="grid">
       <div class="card span-7">
-        <h3>${t("Источники")}</h3>
-        ${providerRows(st.providers)}
-        <div class="provider-row">
-          <span class="provider-name">${t("Итого")}</span>
-          <span class="provider-meta">${st.providers.filter((p) => p.enabled).length} ${t("из")} ${st.providers.length} ${t("включено")}</span>
-        </div>
+        <h3>${t("Источники")} <span class="setting-note">${st.providers.filter((p) => p.enabled).length} ${t("из")} ${st.providers.length} ${t("включено")}</span></h3>
+        ${providerTiles(st.providers)}
       </div>
       <div class="card span-5">
         <h3>${t("Планировщик")}</h3>
@@ -578,18 +615,29 @@ async function renderCollect() {
   $("#view").innerHTML = `
     <div class="toolbar card card-tight">
       <div class="field"><label>${t("День")}</label>${datePickerHTML("collect-day", state.collectDay ?? todayISO())}</div>
-      <label class="checkbox"><input type="checkbox" id="collect-standings" ${state.collectStandings ? "checked" : ""}> ${t("обновить таблицы")}</label>
+      <label class="checkbox toggle"><input type="checkbox" id="collect-standings" ${state.collectStandings ? "checked" : ""}> <span>${t("обновить таблицы")}</span></label>
       <button class="btn btn-primary" id="collect-btn">${t("Запустить сбор")}</button>
       <span class="pill pill-mute" id="collect-hint">${t("займёт ~")}${Math.round(st.providers.length * (st.settings.provider_call_interval_seconds * 3 + 10))} ${t("с")}</span>
     </div>
     <div id="collect-result"></div>
     <div class="card card-gap">
-      <h3>${t("Состояние источников")}</h3>
-      ${providerRows(st.providers)}
+      <h3>${t("Состояние источников")} <span class="setting-note" id="provider-note"></span></h3>
+      <div id="provider-tiles"></div>
     </div>`;
 
   mountDatePicker("collect-day", state.collectDay ?? todayISO(), (iso) => { state.collectDay = iso; });
   $("#collect-standings").addEventListener("change", (e) => { state.collectStandings = e.target.checked; });
+
+  // stage 30: one manual pass drives the provider tiles — while it runs the
+  // active ones spin; afterwards a fresh last_ok_ms (bumped by the backend
+  // only on a clean pass) earns the green check.
+  let pass = null;
+  const paintTiles = () => {
+    $("#provider-tiles").innerHTML = providerTiles(st.providers, pass);
+    const enabled = st.providers.filter((p) => p.enabled).length;
+    $("#provider-note").textContent = `${enabled} ${t("из")} ${st.providers.length} ${t("включено")}`;
+  };
+  paintTiles();
 
   $("#collect-btn").addEventListener("click", async () => {
     const signal = viewRequest.signal;
@@ -597,26 +645,32 @@ async function renderCollect() {
     const day = Pickers["collect-day"]?.selected ?? todayISO();
     const standings = $("#collect-standings").checked;
     btn.disabled = true;
+    btn.classList.add("is-busy");
     btn.textContent = t("Идёт сбор…"); // plain button text: querying a child <span> here threw TypeError and froze the button (stage-18a UI test)
     $("#collect-result").innerHTML = skeleton(3);
+    pass = { startedAt: Date.now(), running: true };
+    paintTiles();
     try {
       // POST — the endpoint is @router.post; a method-less fetch was a GET -> 405
       const r = await fetch(`/admin/collect?day=${encodeURIComponent(day)}&standings=${standings}`, { method: "POST" });
       if (!r.ok) throw new Error(`collect -> ${r.status}`);
       const s = await r.json();
       if (signal.aborted) return;
+      const num = (n) => new Intl.NumberFormat(locale()).format(n);
       $("#collect-result").innerHTML = `
         <div class="card card-gap">
           <h3>${t("Результат —")} ${esc(s.day)}</h3>
-          <div class="provider-row">
-            <span class="provider-name">${fmtCount("savedGames", s.games_written)}</span>
-            <span class="provider-meta">${s.games_supplemented ? `${t("счёт дополнен:")} ${s.games_supplemented} · ` : ""}${t("лиг:")} ${esc(s.leagues.join(", ")) || "—"}</span>
+          <div class="result-grid">
+            <div class="stat"><span class="stat-value">${num(s.games_written)}</span><span class="stat-label">${countLabel("savedGames", s.games_written)}</span></div>
+            <div class="stat"><span class="stat-value">${num(s.games_supplemented)}</span><span class="stat-label">${t("дополнено")}</span></div>
+            <div class="stat"><span class="stat-value">${num(s.standings_written)}</span><span class="stat-label">${countLabel("standingRows", s.standings_written)}</span></div>
+            <div class="stat${s.warnings.length ? " is-bad" : ""}"><span class="stat-value">${num(s.warnings.length)}</span><span class="stat-label">${countLabel("warnings", s.warnings.length)}</span></div>
           </div>
-          <div class="provider-row">
-            <span class="provider-name">${fmtCount("standingRows", s.standings_written)}</span>
-            <span class="provider-meta">${s.warnings.length ? `<span class="err">${fmtCount("warnings", s.warnings.length)}</span>` : t("без ошибок")}</span>
-          </div>
-          ${s.warnings.length ? s.warnings.map((w) => `<div class="provider-row"><span class="provider-name">${t("Предупреждение")}</span><span class="provider-meta"><span class="err">${esc(w)}</span></span></div>`).join("") : ""}
+          <div class="result-leagues">${t("лиг:")} ${esc(s.leagues.join(", ")) || "—"}</div>
+          ${s.warnings.length
+            ? `<details class="warn-details"><summary>${fmtCount("warnings", s.warnings.length)}</summary>` +
+              s.warnings.map((w) => `<div class="warn-item">${esc(w)}</div>`).join("") + `</details>`
+            : ""}
         </div>`;
       toast(`${t("Сбор завершён:")} ${fmtCount("games", s.games_written)}, ${fmtCount("standingRows", s.standings_written)}`);
     } catch (e) {
@@ -624,7 +678,17 @@ async function renderCollect() {
       $("#collect-result").innerHTML = empty(t("Сбор не удался"), String(e.message), "search");
       toast(String(e.message), true);
     } finally {
+      // refresh tiles with fresh provider state (checkmarks for clean passes)
+      try {
+        const fresh = await api("/admin/status");
+        if (!signal.aborted) st.providers = fresh.providers;
+      } catch { /* keep the last known provider state */ }
+      if (!signal.aborted) {
+        pass.running = false;
+        paintTiles();
+      }
       btn.disabled = false;
+      btn.classList.remove("is-busy");
       btn.textContent = t("Запустить сбор");
     }
   });

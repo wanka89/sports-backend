@@ -21,7 +21,7 @@ const store = new Map();
 function element(selector) {
   if (!nodes.has(selector)) nodes.set(selector, {
     innerHTML: "", textContent: "", value: "hockey/khl", dataset: {}, hidden: false,
-    classList: { toggle() {} }, setAttribute(key, value) { this[key] = value; },
+    classList: { toggle() {}, add() {}, remove() {} }, setAttribute(key, value) { this[key] = value; },
     addEventListener(event, callback) { this[event] = callback; },
     closest() { return this; },
     querySelector(child) { return element(selector + " " + child); },
@@ -62,8 +62,8 @@ const context = vm.createContext({
     ];
     else if (path.startsWith("/games/day")) payload = [];
     else if (path.startsWith("/admin/collect")) payload = {
-      day:"2026-12-21", games_written:2, standings_written:4, leagues:["hockey/khl"],
-      warnings:["diagnostic"]
+      day:"2026-12-21", games_written:2, games_supplemented:0, standings_written:4,
+      leagues:["hockey/khl"], warnings:["diagnostic"]
     };
     else if (path.startsWith("/admin/settings")) payload = {
       scope, defaults:scope, providers:{espn:true}, retention_days:14, env
@@ -130,8 +130,13 @@ async function main() {
     await element("#collect-btn").click();
     const result = element("#collect-result").innerHTML;
     assert.match(result, language === "ru" ? /Результат/ : /Result/);
-    assert.match(result, language === "ru" ? /Предупреждение/ : /Warning/);
-    assert.equal(requests.at(-1).options.method, "POST");
+    // stage 30: warnings live in a collapsible <details> summary — the label
+    // is a lowercase plural count, not the old per-row "Предупреждение" pill
+    assert.match(result, language === "ru" ? /предупреждени/i : /warning/i);
+    // stage 30: after the POST the view re-fetches /admin/status for the
+    // provider tiles, so check the collect call itself, not the last request
+    const collectCall = requests.filter((r) => r.path.startsWith("/admin/collect")).at(-1);
+    assert.equal(collectCall.options.method, "POST");
     assert.equal(element("#collect-btn").disabled, false);
     const fetch = context.fetch;
     context.fetch = async () => ({ok:false, status:500});
@@ -173,7 +178,7 @@ async function main() {
   assert.ok(at("Западная Конференция") < at("Дивизион Тарасова"), "divisions nest inside the conference");
   assert.ok(at("Дивизион Тарасова") < at("Дивизион Боброва"), "division payload order, not alphabetical");
   assert.ok(at(">Локомотив<") < at(">ЦСКА<"), "teams sort by division_rank inside a division");
-  assert.ok(khl.includes('<td class="pos">4</td>'), "overall position stays on the team row");
+  assert.ok(khl.includes('<td class="pos stick-l">4</td>'), "overall position stays on the team row");
   assert.ok(khl.includes('<span class="tag">1</span>'), "rank tag on the team row");
   assert.equal(khl.split("Дивизион Боброва").length - 1, 1, "division name only in the sub-row");
   assert.equal(khl.split("group-row").length - 1, 5, "2 conference + 3 division rows");
