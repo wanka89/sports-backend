@@ -1,4 +1,4 @@
-"""Stage 26: cross-source score supplementation — pure merge logic."""
+﻿"""Stage 26: cross-source score supplementation — pure merge logic."""
 from __future__ import annotations
 
 from app.core import supplement
@@ -149,6 +149,8 @@ def test_merge_matches_normalised_names():
 
 # ------------------------------------------------------------------ collector integration
 
+import datetime as dt
+
 from app.core import models
 from app.core.sources.base import SourceBlockedError, SourceResult
 from app.db import get_session
@@ -277,3 +279,89 @@ async def test_no_supplement_fetch_without_gaps(tmp_path, monkeypatch):
     summary = await collector.collect(day="2026-12-22", standings=False)
     assert summary["games_supplemented"] == 0
     assert supp.calls == [], "no gaps means no extra request"
+
+
+# ------------------------------------------------------------------ stale-live repair
+
+
+async def test_repair_stale_live_refetches_owner_day(tmp_path, monkeypatch):
+    _db_setup(tmp_path, monkeypatch)
+    start = dt.datetime.now(dt.UTC) - dt.timedelta(days=3)
+    session = get_session()
+    session.add(models.Game(
+        id="matchtv:hockey:552669751", league_id=MHL, source="matchtv",
+        start_ms=int(start.timestamp() * 1000), state="live",
+        title=f"{HOME} - {AWAY}"))
+    # a game from today must be left alone
+    session.add(models.Game(
+        id="matchtv:hockey:999", league_id=MHL, source="matchtv",
+        start_ms=int(dt.datetime.now(dt.UTC).timestamp() * 1000), state="live",
+        title="Fresh live game"))
+    session.commit()
+
+    expected_day = start.astimezone(collector._MOSCOW).date().isoformat()
+    fetched: list[tuple] = []
+
+    class FixedSource:
+        name = "matchtv"
+
+        def supports(self, league_id: str) -> bool:
+            return True
+
+        async def fetch(self, leagues, day):
+            fetched.append((list(leagues), day))
+            return SourceResult(provider=self.name, games=[
+                _game("hockey:552669751", MHL, self.name, "post", "3", "2",
+                      home=HOME, away=AWAY, home_winner=True)])
+
+        async def fetch_standings(self, league_id):
+            return None
+
+    monkeypatch.setitem(collector._SOURCE_POOL, "matchtv", lambda: FixedSource())
+    today = dt.datetime.now(dt.UTC).date()
+    repaired = await collector.repair_stale_live(session, today)
+
+    assert repaired == 1
+    assert fetched == [([MHL], expected_day)]
+    session.expire_all()
+    row = session.get(models.Game, "matchtv:hockey:552669751")
+    assert row.state == "post"
+    assert row.home_score == "3" and row.away_score == "2"
+    assert row.winner == "home"
+    fresh = session.get(models.Game, "matchtv:hockey:999")
+    assert fresh.state == "live", "today's games are not stale"
+    session.close()
+
+
+async def test_repair_skips_disabled_source(tmp_path, monkeypatch):
+    _db_setup(tmp_path, monkeypatch)
+    from app.services import runtime_settings
+
+    start = dt.datetime.now(dt.UTC) - dt.timedelta(days=3)
+    session = get_session()
+    session.add(models.Game(
+        id="matchtv:hockey:552669751", league_id=MHL, source="matchtv",
+        start_ms=int(start.timestamp() * 1000), state="live", title="t"))
+    session.commit()
+    runtime_settings.set_provider_flag(session, list(collector._SOURCE_POOL), "matchtv", False)
+
+    called = False
+
+    class NeverSource:
+        name = "matchtv"
+
+        async def fetch(self, leagues, day):
+            nonlocal called
+            called = True
+            raise AssertionError("must not run for a disabled provider")
+
+        async def fetch_standings(self, league_id):
+            return None
+
+    monkeypatch.setitem(collector._SOURCE_POOL, "matchtv", lambda: NeverSource())
+    today = dt.datetime.now(dt.UTC).date()
+    repaired = await collector.repair_stale_live(session, today)
+
+    assert repaired == 0
+    assert called is False
+    session.close()

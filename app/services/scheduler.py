@@ -71,10 +71,14 @@ class CollectionScheduler:
                 name, day.isoformat(), summary["games_written"],
                 summary["standings_written"], len(summary["warnings"]),
             )
-        # after the history pass: prune games past the retention window
+        # after the history pass: repair games stuck live on earlier days
+        # (stage 26), then prune past the retention window
         if name == "history":
             session = get_session()
             try:
+                repaired = await collector.repair_stale_live(session, today)
+                if repaired:
+                    log.info("scheduler history pass repaired %d stale live games", repaired)
                 purged = collector.purge_old_games(session, get_retention(session))
                 if purged:
                     log.info("scheduler history pass purged %d games past retention", purged)

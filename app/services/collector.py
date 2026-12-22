@@ -45,6 +45,12 @@ log = logging.getLogger(__name__)
 #: a day in milliseconds — the retention window's unit
 _DAY_MS = 86_400_000
 
+#: championat/matchtv day feeds are keyed by Moscow date (stage 26 repair)
+_MOSCOW = dt.timezone(dt.timedelta(hours=3))
+
+#: stale-live repair (stage 26): how many past days one pass may refetch
+_REPAIR_MAX_DAYS_PER_PASS = 4
+
 #: provider name -> factory; ``enabled_providers`` config picks the active ones
 _SOURCE_POOL: dict[str, type] = {
     "sportsru": sportsru.SportsRuSource,
@@ -89,6 +95,70 @@ def purge_old_games(session: Session, retention_days: int) -> int:
     )
     session.commit()
     return deleted
+
+
+async def repair_stale_live(session: Session, today: dt.date) -> int:
+    """Refetch past days for games stuck in ``live``; returns rows given a second chance.
+
+    The live pass only fetches today and the history pass only yesterday, so
+    a match still "in play" when its day slipped by never gets revisited —
+    and owner feeds do keep stale rows live for hours (MatchTV holds finished
+    MHL/VHL games at ``LIVE`` with ``score: null`` long after the whistle).
+    This groups such rows by (source, Moscow start date), refetches the
+    owner's day feed for the most recent stale days (capped per source) and
+    persists on top: the upsert by id flips each row to its real end state
+    with the final score. Disabled/unknown/blocked sources are skipped; the
+    next history pass retries them.
+    """
+    cutoff_ms = int(
+        dt.datetime.combine(today - dt.timedelta(days=1), dt.time.min, dt.UTC).timestamp() * 1000
+    )
+    stale = (
+        session.query(models.Game)
+        .filter(models.Game.state == "live", models.Game.start_ms < cutoff_ms)
+        .all()
+    )
+    if not stale:
+        return 0
+
+    flags = get_provider_flags(session, _SOURCE_POOL)
+    groups: dict[str, dict[str, set[str]]] = {}   # source -> {day -> league ids}
+    counts: dict[str, dict[str, int]] = {}        # source -> {day -> stale rows}
+    for g in stale:
+        if not flags.get(g.source, False):
+            continue
+        day_str = dt.datetime.fromtimestamp(g.start_ms / 1000, _MOSCOW).date().isoformat()
+        groups.setdefault(g.source, {}).setdefault(day_str, set()).add(g.league_id)
+        counts.setdefault(g.source, {}).setdefault(day_str, 0)
+        counts[g.source][day_str] += 1
+
+    repaired = 0
+    for src_name in sorted(groups):
+        state = session.get(models.SourceState, src_name)
+        if state is not None and state.blocked_until_ms > _now_ms():
+            continue  # blocked — a later pass retries
+        factory = _SOURCE_POOL.get(src_name)
+        if factory is None:
+            continue
+        source = factory()
+        # newest stale day first, bounded so one pass cannot explode into
+        # dozens of requests; remaining days wait for the next history pass
+        days = sorted(groups[src_name], reverse=True)[:_REPAIR_MAX_DAYS_PER_PASS]
+        for day_str in days:
+            try:
+                result = await source.fetch(sorted(groups[src_name][day_str]), day_str)
+            except SourceBlockedError as exc:
+                _record_source_state(session, src_name, [f"blocked: {exc}"], True)
+                log.warning("repair: %s blocked during stale-live repair: %s", src_name, exc)
+                break
+            except Exception as exc:  # noqa: BLE001 - one broken day must not stop the repair
+                log.warning("repair: %s fetch failed for %s: %s", src_name, day_str, exc)
+                continue
+            persist(session, result, games=True, clubs=False)
+            repaired += counts[src_name][day_str]
+            log.info("repair: %s day=%s refetched for %d stale live row(s)",
+                     src_name, day_str, counts[src_name][day_str])
+    return repaired
 
 
 def _record_source_state(session: Session, provider: str, warnings: list[str], blocked: bool) -> None:
