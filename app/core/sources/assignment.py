@@ -72,6 +72,13 @@ STANDINGS_OVERRIDES: dict[str, tuple[str, ...]] = {
     # stage 23: the F1 drivers' table comes from Jolpica's championship
     # endpoint; ESPN supports the league but has no usable F1 standings.
     "racing/f1": ("jolpica",),
+    # stage 24: tennis has no league tables — the ATP/WTA official rankings
+    # are the natural "table". ESPN's league-standings endpoint answers
+    # tennis with an empty shell, but its rankings endpoint (site/v2) serves
+    # 150 ranked players; championat's ranking pages are bot-walled, so ESPN
+    # owns this chain alone.
+    "tennis/atp": ("espn",),
+    "tennis/wta": ("espn",),
 }
 
 

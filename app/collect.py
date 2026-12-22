@@ -363,20 +363,23 @@ def persist(session: Session, result: SourceResult, *, games: bool = True, clubs
 
 
 def persist_standings(session: Session, table: StandingTable) -> int:
-    """Replace the stored table for one (league, season) with ``table``.
+    """Replace the stored tables for one (league, season) with ``table``.
 
     Delete-and-insert keeps the write idempotent and drops clubs that left
-    the table (transfers, relegations) without extra bookkeeping. Club
+    the table (transfers, relegations) without extra bookkeeping. The delete
+    is scoped to the ``table_key`` values the snapshot carries (stage 24): a
+    tennis ``singles`` update leaves a later ``doubles`` table untouched, and
+    classic leagues (``table_key=""``) behave exactly as before. Club
     identities resolve through the same ``_resolve_club`` as games, so a club
     appearing in both games and standings is one record with artwork.
     Conference/division labels are canonicalised (case/ё variants and the
     short «Запад»/«Восток» forms converge; English ESPN labels pass through).
     """
-    (
-        session.query(models.Standing)
-        .filter_by(league_id=table.league_id, season=table.season)
-        .delete()
-    )
+    keys = {row.table_key for row in table.rows}
+    delete_q = session.query(models.Standing).filter_by(league_id=table.league_id, season=table.season)
+    if keys:
+        delete_q = delete_q.filter(models.Standing.table_key.in_(keys))
+    delete_q.delete()
     written = 0
     cache = _ClubCache()
     for row in table.rows:
@@ -397,6 +400,7 @@ def persist_standings(session: Session, table: StandingTable) -> int:
                 league_id=table.league_id,
                 season=table.season,
                 club_id=club_id,
+                table_key=row.table_key,
                 position=row.position,
                 played=row.played,
                 won=row.won,
@@ -408,6 +412,7 @@ def persist_standings(session: Session, table: StandingTable) -> int:
                 conference=_canon_label(row.conference, _CONFERENCE_CANON),
                 division=_canon_label(row.division, _DIVISION_CANON),
                 division_rank=row.division_rank,
+                previous_position=row.previous_position,
                 updated_ms=_now_ms(),
             )
         )

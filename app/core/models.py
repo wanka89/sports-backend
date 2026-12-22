@@ -140,15 +140,25 @@ class Game(Base):
 
 
 class Standing(Base):
-    """One row of a league standings table for a season."""
+    """One row of a league standings table for a season.
+
+    Stage 24: a league may carry several tables (tennis singles/doubles
+    rankings, future race tables), so a row is keyed by
+    ``(league_id, season, table_key, club_id)``. ``table_key`` is ``""`` for
+    classic one-table leagues; ``previous_position`` carries ranking movement
+    (a ranking row has no played/won/lost, just position + points).
+    """
 
     __tablename__ = "standings"
-    __table_args__ = (UniqueConstraint("league_id", "season", "club_id", name="uq_stand_row"),)
+    __table_args__ = (
+        UniqueConstraint("league_id", "season", "table_key", "club_id", name="uq_stand_row"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     league_id: Mapped[str] = mapped_column(ForeignKey("leagues.id"))
     season: Mapped[str] = mapped_column(String)
     club_id: Mapped[str] = mapped_column(ForeignKey("clubs.id"))
+    table_key: Mapped[str] = mapped_column(String(32), default="", server_default="")
     position: Mapped[int] = mapped_column(Integer)
     played: Mapped[int] = mapped_column(Integer, default=0)
     won: Mapped[int] = mapped_column(Integer, default=0)
@@ -160,6 +170,7 @@ class Standing(Base):
     conference: Mapped[str | None] = mapped_column(String, nullable=True)  # hockey: Запад/Восток
     division: Mapped[str | None] = mapped_column(String, nullable=True)    # hockey: division name
     division_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    previous_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
 
 

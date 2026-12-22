@@ -39,8 +39,26 @@ def get_engine():
 
 def init_db() -> None:
     """Create all tables and seed the league catalog. Idempotent."""
+    _migrate_standings(get_engine())
     models.Base.metadata.create_all(bind=get_engine())
     _seed_leagues()
+
+
+def _migrate_standings(engine) -> None:
+    """stage 24: standings gained ``table_key``/``previous_position`` and a
+    wider unique key — SQLite cannot ALTER a constraint in place. Standing
+    rows are derived data (delete-and-insert on every collection pass), so a
+    stale table is simply dropped and ``create_all`` rebuilds it with the new
+    schema; the next pass repopulates it."""
+    from sqlalchemy import inspect
+
+    if not inspect(engine).has_table("standings"):
+        return
+    cols = {c["name"] for c in inspect(engine).get_columns("standings")}
+    if "table_key" in cols and "previous_position" in cols:
+        return
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP TABLE standings")
 
 
 def _seed_leagues() -> None:

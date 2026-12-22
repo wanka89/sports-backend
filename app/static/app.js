@@ -232,12 +232,38 @@ function gameCard(g) {
 
 // ---------------------------------------------------------------- standings table
 
+// stage 24: labels for the multiple-table selector — a league may carry
+// several tables (tennis singles today; doubles/race keys reserved).
+const TABLE_LABELS = { singles: () => t("Сингл"), doubles: () => t("Пары"), race: () => t("Гонка сезона") };
+
 // Grouping: conferences render as group rows; when the rows also carry
 // divisions (KHL/NHL/NBA conference × division, MHL conference + tier, soccer
 // groups), divisions nest as sub-rows inside the conference and the team row
 // keeps only the rank tag. Conference-only tables stay single-level, and
 // tables without conferences render flat with the old inline division tag.
 function standingsTable(rows, sport) {
+  // stage 24: tennis has no И/В/П/goals columns — a ranking table shows the
+  // position, the movement vs the previous ranking (previous_position) and
+  // the points total.
+  if (sport === "tennis") {
+    const move = (r) => {
+      if (r.previous_position == null) return '<td class="num"></td>';
+      const d = r.previous_position - r.position;
+      if (d > 0) return `<td class="num" style="color:var(--ok)">▲${d}</td>`;
+      if (d < 0) return `<td class="num" style="color:var(--bad)">▼${-d}</td>`;
+      return '<td class="num" style="color:var(--text-3)">—</td>';
+    };
+    const body = rows
+      .slice().sort((a, b) => a.position - b.position)
+      .map((r) =>
+        `<tr><td class="pos">${r.position}</td>${move(r)}` +
+        `<td>${r.logo_url ? `<img src="${esc(r.logo_url)}" alt="" loading="lazy">` : ""}<span class="name">${esc(r.club_name)}</span></td>` +
+        `<td class="num points">${r.points}</td></tr>`)
+      .join("");
+    return `<div class="table-wrap"><div class="table-scroll"><table class="standings"><thead><tr>` +
+      `<th>№</th><th>±</th><th>${t("Игрок")}</th><th>${t("Очки рейтинга")}</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+  }
+
   const goalsLabel = sport === "basketball" ? t("Очки") : sport === "hockey" ? t("Шайбы") : t("Голы");
   const hasDraws = sport === "soccer";
   const byConference = rows.some((r) => r.conference);
@@ -628,30 +654,61 @@ async function renderTables(pick = {}) {
   $("#view").innerHTML = `
     <div class="toolbar card card-tight">
       <div class="field"><label>${t("Лига")}</label><select class="select" id="tables-league">${leagueOptions(league)}</select></div>
+      <div class="field" id="tables-table-field" hidden><label>${t("Таблица")}</label><select class="select" id="tables-table"></select></div>
       <span class="pill pill-mute" id="tables-season">${t("сезон…")}</span>
     </div>
     <div id="tables-result">${skeleton(6)}</div>`;
 
   let loadId = 0;
+  let tablesCache = [];   // stage 24: all tables of the league, filtered client-side
+  let activeTable = "";
+  let renderedKey = null; // table-key list the <select> currently shows
+  const renderBody = () => {
+    const lg = state.leagues.find((l) => l.id === $("#tables-league").value);
+    const tables = [...new Set(tablesCache.map((r) => r.table || ""))];
+    const sel = $("#tables-table");
+    const field = $("#tables-table-field");
+    if (tables.length > 1) {
+      field.hidden = false;
+      const key = tables.join("|");
+      if (renderedKey !== key) {
+        sel.innerHTML = tables
+          .map((tk) => `<option value="${esc(tk)}">${esc(TABLE_LABELS[tk] ? TABLE_LABELS[tk]() : tk)}</option>`)
+          .join("");
+        renderedKey = key;
+      }
+      if (!tables.includes(activeTable)) activeTable = tables[0];
+      sel.value = activeTable;
+    } else {
+      field.hidden = true;
+    }
+    const rows = tables.length > 1 ? tablesCache.filter((r) => (r.table || "") === activeTable) : tablesCache;
+    $("#tables-result").innerHTML = rows.length
+      ? standingsTable(rows, lg?.sport ?? "")
+      : empty(t("Таблица пуста"), `${t("Для «")}${lg?.name ?? ""}${t("» ещё не собрано ни одной строки — запустите сбор с включёнными таблицами.")}`, "trophy");
+  };
+
   const reload = async () => {
     const requestId = ++loadId;
     const signal = viewRequest.signal;
     const lid = $("#tables-league").value;
     state.tablesLeague = lid;
-    const lg = state.leagues.find((l) => l.id === lid);
+    activeTable = "";
+    renderedKey = null;
     const rows = await api(`/leagues/standings?league_id=${encodeURIComponent(lid)}`).catch(() => null);
     if (signal.aborted || requestId !== loadId) return;
     if (rows == null) {
+      tablesCache = [];
       $("#tables-result").innerHTML = empty(t("Ошибка загрузки"), t("API не ответил — попробуйте обновить."), "search");
       return;
     }
+    tablesCache = rows;
     $("#tables-season").textContent = rows.length ? `${t("сезон")} ${rows[0].season}` : t("нет данных");
-    $("#tables-result").innerHTML = rows.length
-      ? standingsTable(rows, lg?.sport ?? "")
-      : empty(t("Таблица пуста"), `${t("Для «")}${lg?.name ?? lid}${t("» ещё не собрано ни одной строки — запустите сбор с включёнными таблицами.")}`, "trophy");
+    renderBody();
   };
 
   $("#tables-league").addEventListener("change", reload);
+  $("#tables-table").addEventListener("change", () => { activeTable = $("#tables-table").value; renderBody(); });
   await reload();
 }
 

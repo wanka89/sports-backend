@@ -66,6 +66,11 @@ class StandingOut(BaseModel):
     conference: str | None = None   # hockey only
     division: str | None = None     # hockey only
     division_rank: int | None = None
+    # stage 24: ranking support — which table within the league the row
+    # belongs to ("" for classic single-table leagues; tennis "singles") and
+    # the previous ranking position when the source tracks movement.
+    table: str = ""
+    previous_position: int | None = None
 
 
 class HealthOut(BaseModel):

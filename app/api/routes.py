@@ -193,6 +193,8 @@ def _latest_season(session: Session, league_id: str) -> str | None:
 def league_standings(
     league_id: str = Query(..., description="League id, e.g. soccer/rus.1"),
     season: str = Query("", description="Season key, empty = latest"),
+    table: str = Query("", description="Table within the league (stage 24: tennis "
+                                       "'singles'), empty = every table"),
     lang: str = LANG_PARAM,
 ):
     if CATALOG.by_id(league_id) is None:
@@ -203,13 +205,14 @@ def league_standings(
         season = _latest_season(session, league_id)
         if season is None:
             return []
-    rows = (
+    query = (
         session.query(models.Standing)
         .filter(models.Standing.league_id == league_id)
         .filter(models.Standing.season == season)
-        .order_by(models.Standing.position)
-        .all()
     )
+    if table:
+        query = query.filter(models.Standing.table_key == table)
+    rows = query.order_by(models.Standing.table_key, models.Standing.position).all()
     out = []
     for r in rows:
         name, _, logo = _club_name(session, r.club_id, ru)
@@ -222,6 +225,7 @@ def league_standings(
                 goals_for=r.goals_for, goals_against=r.goals_against,
                 conference=conference, division=division_ru(r.division) if ru else division_en(r.division),
                 division_rank=r.division_rank,
+                table=r.table_key, previous_position=r.previous_position,
             )
         )
     return out

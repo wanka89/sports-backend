@@ -271,3 +271,19 @@ def test_tennis_leagues_assigned_to_championat_tennis():
                                     frozenset({"championat_tennis"}))
     assert "tennis/atp" in games.get("espn", [])
     assert "tennis/wta" in games.get("espn", [])
+
+
+def test_tennis_standings_come_from_espn_rankings():
+    """Stage 24: the ATP/WTA ranking tables are ESPN's standings chain alone."""
+    assert assignment.STANDINGS_OVERRIDES["tennis/atp"] == ("espn",)
+    assert assignment.STANDINGS_OVERRIDES["tennis/wta"] == ("espn",)
+    sources = _real_sources()
+    standings = assignment.assign_standings(sources, CATALOG.ids())
+    for lid in ("tennis/atp", "tennis/wta"):
+        assert lid in standings["espn"]
+        # championat_tennis owns the games but serves no tables
+        assert lid not in standings.get("championat_tennis", [])
+    # no fallback exists: when ESPN is blocked the rankings simply go unfetched
+    standings = assignment.assign_standings(sources, CATALOG.ids(), frozenset({"espn"}))
+    for lid in ("tennis/atp", "tennis/wta"):
+        assert lid not in _all_leagues(standings)

@@ -17,6 +17,7 @@ from app.core.sources.espn import (
     _start_ms,
     _state,
     _status_text,
+    parse_rankings,
     parse_scoreboard,
     parse_standings,
 )
@@ -67,6 +68,9 @@ def _handler(request: httpx.Request) -> httpx.Response:
                    or "/sports/baseball/" in path
                    else "standings_eng1.json")
         return httpx.Response(200, json=_fixture(fixture),
+                              headers={"content-type": "application/json"})
+    if "/rankings" in path:  # stage 24: tennis has no league tables
+        return httpx.Response(200, json=_fixture("tennis_rankings_atp.json"),
                               headers={"content-type": "application/json"})
     return httpx.Response(404)
 
@@ -206,6 +210,57 @@ def test_parse_standings_hockey_conferences():
 def test_parse_standings_garbage_is_none():
     assert parse_standings({}, "soccer/sco.1") is None
     assert parse_standings({"season": {"seasonYears": "nope"}}, "soccer/sco.1") is None
+
+
+# ------------------------------------------------------------------ stage 24: tennis rankings
+
+
+def test_parse_rankings_tennis_singles():
+    """Stage 24: ATP rankings payload -> one 'singles' table, calendar-year season."""
+    table = parse_rankings(_fixture("tennis_rankings_atp.json"), "tennis/atp")
+    assert table is not None
+    assert table.league_id == "tennis/atp"
+    assert table.season == "2026"  # from the ranking update date 2026-12-17
+    assert len(table.rows) == 10
+    assert all(r.table_key == "singles" for r in table.rows)
+    assert [r.position for r in table.rows] == list(range(1, 11))
+    top = table.rows[0]
+    assert top.provider == "espn" and top.provider_id == "2375"
+    assert top.name == "Alexander Zverev"
+    assert top.position == 1 and top.previous_position == 1
+    assert top.points == 10350  # 10350.0 in the payload, stored as int
+    assert top.played == 0 and top.won == 0 and top.lost == 0  # ranking rows have no W/L
+    assert all(r.provider_id and r.points >= 0 for r in table.rows)
+
+
+def test_parse_rankings_movement_and_gaps():
+    """previous_position drives the UI arrow; unparsable values stay None/0."""
+    payload = {"rankings": [{"update": "2026-12-17T08:00Z", "ranks": [
+        {"current": 1, "previous": 3, "points": "100.0",
+         "athlete": {"id": "10", "displayName": "Up Player"}},
+        {"current": 2, "previous": None, "points": "90",
+         "athlete": {"id": "11", "displayName": "New Player"}},
+        {"current": None, "previous": "x", "points": None,
+         "athlete": {"id": "12", "displayName": "Sloppy Player"}},
+        {"current": 4, "athlete": {}},  # no name -> skipped
+    ]}]}
+    table = parse_rankings(payload, "tennis/wta")
+    assert table is not None
+    assert len(table.rows) == 3
+    up, new, sloppy = table.rows
+    assert (up.position, up.previous_position, up.points) == (1, 3, 100)
+    assert (new.position, new.previous_position) == (2, None)
+    assert sloppy.position == 3  # falls back to payload order
+    assert sloppy.previous_position is None and sloppy.points == 0
+
+
+def test_parse_rankings_garbage_is_none():
+    assert parse_rankings({}, "tennis/atp") is None
+    assert parse_rankings({"rankings": [{"ranks": [], "update": "2026-12-17T08:00Z"}]},
+                          "tennis/atp") is None
+    # no update date -> no season key -> the whole table is dropped
+    assert parse_rankings({"rankings": [{"ranks": [
+        {"current": 1, "athlete": {"id": "1", "displayName": "X"}}]}]}, "tennis/atp") is None
 
 
 # --------------------------------------------- stage 19: divisions and overall order
@@ -492,6 +547,30 @@ async def test_fetch_standings_is_none_for_unsupported():
     assert await src.fetch_standings("soccer/rus.1") is None
 
 
+async def test_fetch_standings_tennis_uses_rankings_endpoint():
+    """Stage 24: tennis standings come from the rankings endpoint, not /standings."""
+    seen: list[str] = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        return _handler(request)
+
+    src = _source(httpx.MockTransport(handler))
+    table = await src.fetch_standings("tennis/atp")
+    assert table is not None
+    assert seen and seen[0].endswith("/sports/tennis/atp/rankings")
+    assert table.season == "2026"
+    assert all(r.table_key == "singles" for r in table.rows)
+
+
+async def test_fetch_standings_tennis_404_stays_none():
+    def gone(request):
+        return httpx.Response(404)
+
+    src = _source(httpx.MockTransport(gone))
+    assert await src.fetch_standings("tennis/wta") is None
+
+
 def test_supports_covers_fallback_set_too():
     src = EspnSource()
     # uncovered set — ESPN owns these every pass
@@ -533,6 +612,10 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
     n_games = _fixture_event_count()
     soccer_rows = len(parse_standings(_fixture("standings_eng1.json"), "soccer/x").rows)
     hockey_rows = len(parse_standings(_fixture("standings_nhl.json"), "hockey/x").rows)
+    # stage 24: tennis tables come from the rankings endpoint (fixture cut to
+    # 10 players), not from the league-standings payload
+    tennis = {"tennis/atp", "tennis/wta"}
+    ranking_rows = len(parse_rankings(_fixture("tennis_rankings_atp.json"), "tennis/atp").rows)
     # the mock handler serves hockey/baseball paths the NHL table and every
     # other sport the soccer one — mirror that split in the expectation
     hockeyish = [lid for lid in SERVED if lid.split("/")[0] in ("hockey", "baseball")]
@@ -542,7 +625,9 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
     espn_owned = SERVED - {"racing/f1"}
     assert summary["games_written"] == len(GAME_SERVED) * n_games  # fixture day per league
     assert summary["standings_written"] == (
-        (len(espn_owned) - len(hockeyish)) * soccer_rows + len(hockeyish) * hockey_rows
+        (len(espn_owned - tennis) - len(hockeyish)) * soccer_rows
+        + len(hockeyish) * hockey_rows
+        + len(tennis) * ranking_rows
     )
     assert summary["warnings"] == []
 

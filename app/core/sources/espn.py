@@ -55,6 +55,10 @@ PROVIDER = "espn"
 BASE = "https://site.api.espn.com"
 SCOREBOARD_URL = BASE + "/apis/site/v2/sports/{sport}/{slug}/scoreboard?dates={yyyymmdd}"
 STANDINGS_URL = BASE + "/apis/v2/sports/{sport}/{slug}/standings"
+# stage 24: tennis has no league tables — ESPN serves the official ATP/WTA
+# rankings from a separate site-v2 endpoint (the league standings endpoint
+# answers tennis with an empty season shell).
+RANKINGS_URL = BASE + "/apis/site/v2/sports/{sport}/{slug}/rankings"
 
 #: catalog league id -> (ESPN sport path, league slug). The catalog slugs are
 #: ESPN's own, so sport is the only real translation.
@@ -398,6 +402,63 @@ def parse_standings(payload: dict, league_id: str) -> StandingTable | None:
     return table or None
 
 
+def parse_rankings(payload: dict, league_id: str) -> StandingTable | None:
+    """Tennis rankings JSON -> StandingTable, or ``None`` when unparsable.
+
+    Shape (site/v2/sports/tennis/{atp,wta}/rankings):
+    ``rankings[0].ranks`` carries one entry per ranked player —
+    ``current``/``previous`` position, ``points``, ``trend`` and an ``athlete``
+    block (id + displayName). There is no season field; the ranking as-of
+    date (``update``) names the season (tennis years are single calendar
+    years). Rows are ``table_key="singles"`` — doubles rankings do not exist
+    on this endpoint (``availableRankings`` lists the official table only),
+    but the key leaves room for them.
+    """
+    ranking = (payload.get("rankings") or [{}])[0]
+    ranks = ranking.get("ranks") or []
+    if not ranks:
+        return None
+
+    update = str(ranking.get("update") or "")
+    season = update[:4] if len(update) >= 4 and update[:4].isdigit() else ""
+    if not season:
+        return None
+
+    table = StandingTable(league_id=league_id, season=season)
+    for idx, rank in enumerate(ranks):
+        athlete = rank.get("athlete") or {}
+        name = athlete.get("displayName") or athlete.get("shortname") or ""
+        if not name:
+            continue
+        try:
+            current = int(rank["current"])
+        except (KeyError, TypeError, ValueError):
+            current = idx + 1  # unparsable rank falls back to payload order
+        try:
+            previous = int(rank["previous"]) if rank.get("previous") is not None else None
+        except (TypeError, ValueError):
+            previous = None
+        try:
+            points = int(float(rank.get("points") or 0))
+        except (TypeError, ValueError):
+            points = 0
+        table.rows.append(
+            StandingRow(
+                provider=PROVIDER,
+                league_id=league_id,
+                season=season,
+                provider_id=str(athlete["id"]) if athlete.get("id") else None,
+                name=name,
+                name_ru=CLUB_RU.get(name) or None,
+                position=current,
+                points=points,
+                table_key="singles",
+                previous_position=previous,
+            )
+        )
+    return table or None
+
+
 # ------------------------------------------------------------------------ source class
 
 
@@ -475,15 +536,22 @@ class EspnSource(Source):
 
         No ``season`` param: the API defaults to the live season and names it
         in the payload, which becomes the season key.
+
+        Tennis is the exception (stage 24): the league standings endpoint
+        answers with an empty shell, the real table lives on the rankings
+        endpoint — a single ``singles`` ranking of the official ATP/WTA tour.
         """
         target = LEAGUE_TARGETS.get(league_id)
         if target is None:
             return None
         sport, slug = target
+        url = (RANKINGS_URL if league_id.startswith("tennis/") else STANDINGS_URL)
         try:
-            payload = await self._get(STANDINGS_URL.format(sport=sport, slug=slug))
+            payload = await self._get(url.format(sport=sport, slug=slug))
         except SourceBlockedError:
             raise
         except Exception:  # noqa: BLE001 - unreachable source == None table, never a crash
             return None
+        if league_id.startswith("tennis/"):
+            return parse_rankings(payload, league_id)
         return parse_standings(payload, league_id)

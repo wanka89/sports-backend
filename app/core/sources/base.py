@@ -121,6 +121,13 @@ class StandingRow:
     division: str | None = None     # hockey: division name
     division_rank: int | None = None
     logo_url: str | None = None     # club artwork, when the source provides it
+    # stage 24: tennis-style rankings. ``table_key`` names one of several
+    # tables a league may carry (``singles``/``doubles``/``race``); empty
+    # string keeps the classic one-table-per-league behaviour. A ranking row
+    # has no played/won/lost — instead ``previous_position`` feeds the
+    # up/down movement arrow.
+    table_key: str = ""
+    previous_position: int | None = None
 
 
 @dataclass

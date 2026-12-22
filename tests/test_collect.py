@@ -134,6 +134,93 @@ def test_standings_persist_and_serve(tmp_path, monkeypatch):
         assert empty == []
 
 
+def _tennis_table(season: str, table_key: str) -> StandingTable:
+    """Stage 24: a tennis ranking table — position + points, no И/В/П."""
+    def row(pos: int, prev: int | None, pid: str, name: str, points: int) -> StandingRow:
+        return StandingRow(provider="espn", league_id="tennis/atp", season=season,
+                           provider_id=pid, name=name, position=pos,
+                           points=points, table_key=table_key, previous_position=prev)
+
+    return StandingTable(
+        league_id="tennis/atp",
+        season=season,
+        rows=[row(1, 3, "2375", "Alexander Zverev", 10350),
+              row(2, 2, "3163", "Jannik Sinner", 7950),
+              row(3, 5, "9802", "Carlos Alcaraz", 7600)],
+    )
+
+
+def test_tennis_rankings_round_trip(tmp_path, monkeypatch):
+    """Stage 24: table_key + previous_position survive persist -> API, and
+    persisting one table never wipes another table of the same league."""
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "t.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    assert persist_standings(session, _tennis_table("2026", "singles")) == 3
+    # idempotent re-persist
+    persist_standings(session, _tennis_table("2026", "singles"))
+    # a (future) doubles table coexists with singles
+    assert persist_standings(session, _tennis_table("2026", "doubles")) == 3
+    assert session.query(models.Standing).count() == 6
+    # ...and updating singles leaves the doubles rows in place
+    persist_standings(session, _tennis_table("2026", "singles"))
+    assert session.query(models.Standing).count() == 6
+    session.close()
+
+    with TestClient(app) as client:
+        rows = client.get("/leagues/standings", params={"league_id": "tennis/atp"}).json()
+        assert len(rows) == 6
+        assert all(r["table"] in ("singles", "doubles") for r in rows)
+        singles = [r for r in rows if r["table"] == "singles"]
+        assert len(singles) == 3
+        top = singles[0]
+        assert top["club_name"] == "Alexander Zverev"
+        assert top["points"] == 10350
+        assert top["previous_position"] == 3
+        assert top["played"] == 0  # ranking rows carry no match stats
+
+        # the table filter narrows to one table
+        only = client.get("/leagues/standings",
+                          params={"league_id": "tennis/atp", "table": "doubles"}).json()
+        assert len(only) == 3
+        assert all(r["table"] == "doubles" for r in only)
+
+
+def test_init_db_migrates_legacy_standings_table(tmp_path, monkeypatch):
+    """Stage 24: a pre-table_key standings table is rebuilt, not patched in place."""
+    path = tmp_path / "legacy.db"
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(path))
+    from app import config
+    config.get_settings.cache_clear()
+    # emulate an old database: standings without table_key/previous_position
+    from sqlalchemy import create_engine
+
+    from app import db
+    legacy = create_engine(f"sqlite:///{path}")
+    with legacy.begin() as conn:
+        conn.exec_driver_sql(
+            "CREATE TABLE standings (id INTEGER PRIMARY KEY, league_id TEXT, "
+            "season TEXT, club_id TEXT, position INTEGER, updated_ms INTEGER)")
+        conn.exec_driver_sql("INSERT INTO standings VALUES (1, 'soccer/rus.1', '2025/2026', 'x', 1, 0)")
+    legacy.dispose()
+
+    db._engine = None
+    db._SessionLocal = None
+    db.init_db()  # drops the stale standings table and rebuilds it
+    from sqlalchemy import inspect as sa_inspect
+    session = get_session()
+    cols = {c["name"] for c in sa_inspect(db.get_engine()).get_columns("standings")}
+    assert {"table_key", "previous_position"} <= cols
+    assert session.query(models.Standing).count() == 0  # derived data, repopulated next pass
+    session.close()
+
+
 def _db_setup(tmp_path, monkeypatch):
     monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "m.db"))
     from app import config
