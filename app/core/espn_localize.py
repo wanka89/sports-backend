@@ -380,10 +380,13 @@ CLUB_RU: dict[str, str] = {
     "Washington Nationals": "Вашингтон Нэшнлс",
 }
 
-# ESPN's conference labels (hockey / basketball standings)
+# ESPN's conference labels (hockey / basketball standings) plus the short
+# Russian forms sports.ru-style feeds store («Запад»/«Восток»).
 CONFERENCE_RU: dict[str, str] = {
     "Eastern Conference": "Восточная конференция",
     "Western Conference": "Западная конференция",
+    "Запад": "Западная конференция",
+    "Восток": "Восточная конференция",
 }
 
 #: live-clock noun per sport ("3-й период, 12:34")

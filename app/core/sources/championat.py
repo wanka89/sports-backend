@@ -21,6 +21,7 @@ fixtures with an injected ``MockTransport``.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import time
 
@@ -37,6 +38,8 @@ from app.core.sources.base import (
     StandingRow,
     StandingTable,
 )
+
+log = logging.getLogger(__name__)
 
 PROVIDER = "championat"
 BASE = "https://www.championat.com"
@@ -57,6 +60,10 @@ _MOSCOW = dt.timezone(dt.timedelta(hours=3))
 #: лига"), the section keeps look-alikes out ("Серия А" Cyrillic-А vs Series B).
 LEAGUE_TARGETS: dict[str, tuple[str, str, str]] = {
     "soccer/rus.1": ("football", "russiapl", "Премьер-лига"),
+    # Second League A/B (stage 19): one section, two tournaments; the search
+    # catalog spells them «Россия — Leon-Вторая лига А/Б».
+    "soccer/rus.2.a": ("football", "russia2d", "Вторая лига А"),
+    "soccer/rus.2.b": ("football", "russia2d", "Вторая лига Б"),
     "soccer/eng.1": ("football", "england", "Премьер-лига"),
     "soccer/esp.1": ("football", "spain", "Ла Лига"),
     "soccer/ita.1": ("football", "italy", "Серия А"),
@@ -228,7 +235,20 @@ def parse_day(payload: dict) -> list[GameRecord]:
 
 # ------------------------------------------------------------------ standings (HTML)
 
-_PAIR_RE = re.compile(r'<div class="tournament-title">\s*(.*?)\s*</div>\s*<table[^>]*>(.*?)</table>', re.DOTALL)
+# Title divs on group pages carry modifier classes ("tournament-title _sm")
+# and wrapper divs may sit between the title and its table — hence the
+# relaxed class match plus a guarded gap that never crosses another title
+# div or an intervening table.
+_PAIR_RE = re.compile(
+    r'<div class="[^"]*tournament-title[^"]*"\s*>([^<]*?)\s*</div>'
+    r'((?:(?!<table|tournament-title).)*?)'
+    r'<table[^>]*>(.*?)</table>',
+    re.DOTALL,
+)
+#: Knockout-panel titles on football group pages («Стыковые матчи»,
+#: «Финал четырёх», «1/2 финала», «За 3-е место», переходные раунды): bracket
+#: tables, not league groups — matched case-insensitively as substrings.
+_KO_TITLE_MARKERS = ("стыков", "финал", "за 3-е место", "переходн")
 _TABLE_RE = re.compile(r"<table[^>]*>(.*?)</table>", re.DOTALL)
 _ROW_RE = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 _CELL_RE = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
@@ -312,6 +332,12 @@ def _row_stats(cells: list[str], name: str) -> dict | None:
     }
 
 
+def _is_ko_title(title: str) -> bool:
+    """True for knockout-panel titles («Стыковые матчи», «Финал четырёх»...)."""
+    lowered = title.casefold()
+    return any(marker in lowered for marker in _KO_TITLE_MARKERS)
+
+
 def parse_standings_html(html: str, league_id: str) -> StandingTable | None:
     """Standings page HTML -> StandingTable, or ``None`` when unparsable.
 
@@ -319,6 +345,12 @@ def parse_standings_html(html: str, league_id: str) -> StandingTable | None:
     adds conference/division sub-tables. We take the "all" tab, use the widest
     table as the main one (overall order + positions), and merge conference /
     division metadata from the titled sub-tables by team id.
+
+    МХЛ merges conference and division into one title ("Западная Конференция —
+    Золотой"): it splits on the dash into conference + division, ranked within
+    the sub-table. Football group pages (Вторая лига) carry no overall table —
+    the «Группа …» sub-tables are unioned, one conference per group, while
+    knockout panels are never grouped.
     """
     season = _season(html)
     if not season:
@@ -326,39 +358,58 @@ def parse_standings_html(html: str, league_id: str) -> StandingTable | None:
     segment = _all_tab(html)
     pairs = _PAIR_RE.findall(segment)
     if pairs:
-        tables = [(title, body) for title, body in pairs]
+        tables = [(title, body) for title, _gap, body in pairs]
     else:
         tables = [("", body) for body in _TABLE_RE.findall(segment)]
 
     meta: dict[str, dict] = {}  # team_id -> conference/division detail
+    groups: list[tuple[str, list[tuple]]] = []  # football group sub-tables, doc order
     main_body = ""
     main_count = 0
     for title, body in tables:
-        rows = [r for r in _parse_row_all(body)]
-        if "онференция" in title:  # Конференция
+        rows = _parse_row_all(body)
+        if _is_ko_title(title):
+            continue  # knockout brackets are not a league group
+        if "онференция" in title:  # Конференция (МХЛ adds the division tier)
+            base, sep, tier = title.partition("—")
             for rank, (tid, _name, _logo, _cells) in enumerate(rows, start=1):
-                meta[tid] = {"conference": title.strip(), "division_rank": None}
+                entry = meta.setdefault(tid, {})  # merge: sub-table order varies
+                entry["conference"] = base.strip() if sep else title.strip()
+                if sep:
+                    entry["division"] = tier.strip()
+                    entry["division_rank"] = rank
+                else:
+                    entry.setdefault("division_rank", None)
             continue
         if "ивизион" in title:  # Дивизион
             for rank, (tid, _name, _logo, _cells) in enumerate(rows, start=1):
                 meta.setdefault(tid, {})["division"] = title.strip()
                 meta[tid]["division_rank"] = rank
             continue
+        if "руппа" in title:  # Группа (football second-league style groups)
+            groups.append((title.strip(), rows))
+            for tid, _name, _logo, _cells in rows:
+                meta.setdefault(tid, {})["conference"] = title.strip()
+            continue
         if len(rows) > main_count:
             main_body, main_count = body, len(rows)
-    if not main_body:
-        return None
 
     table = StandingTable(league_id=league_id, season=season)
+    if main_body:
+        source_rows = [p for p in (_parse_row(r) for r in _ROW_RE.findall(main_body)) if p]
+    elif groups:
+        # Grouped league without an overall table: union the group tables,
+        # each team keeping its within-group order; its conference (the group
+        # title) already sits in ``meta``.
+        source_rows = [row for _title, rows in groups for row in rows]
+    else:
+        return None
+
     seen: set[str] = set()
     position = 0  # only club rows count towards the position; headers don't
-    for row_html in _ROW_RE.findall(main_body):
-        parsed = _parse_row(row_html)
-        if parsed is None:
-            continue  # header rows and playoff bubbles carry no club link
-        tid, name, logo, cells = parsed
+    for tid, name, logo, cells in source_rows:
         if tid in seen:
-            continue
+            continue  # hidden-tab duplicates
         seen.add(tid)
         position += 1
         stats = _row_stats(cells, name) or {}
@@ -462,6 +513,10 @@ class ChampionatSource(Source):
                 if m and keyword in (tournament.get("name") or ""):
                     _id_cache[key] = (now + _ID_TTL_MS, m.group(1))
                     return m.group(1)
+        # nothing matched: log the target, so a renamed tournament surfaces as
+        # a warning instead of a silently empty standings table
+        log.warning("championat catalog: no %s/%s tournament matching %r",
+                    sport_label, section, keyword)
         return None
 
     async def fetch(self, leagues: list[str], day: str) -> SourceResult:

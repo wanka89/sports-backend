@@ -264,3 +264,191 @@ async def test_collect_writes_championat_games_and_standings(tmp_path, monkeypat
     state = session.get(models.SourceState, "championat")
     assert state.last_error is None and state.last_ok_ms > 0
     session.close()
+
+
+# ---------------------------------------------------------- inline fixtures (stage 22+)
+# Grouped/tiered table pages are built inline instead of saved HTML files: the
+# structures are small and the edge cases (dash-merged МХЛ titles, KO panels,
+# round-result columns) are easier to read as literals.
+
+_SEASON_EMBED = (
+    '<script>{"activeTournament":{"year":"2026/2027","tournamentId":"t1"},"menu":[]}</script>'
+)
+
+
+def _row(tid: int, name: str, cells: list) -> str:
+    tds = "".join(f"<td>{c}</td>" for c in cells)
+    return (
+        f'<tr><td class="results-table__item">'
+        f'<a href="/hockey/_mhl/tournament/7270/teams/{tid}/result/" class="table-item">'
+        f'<span class="table-item__name">{name}</span></a></td>{tds}</tr>'
+    )
+
+
+def _hockey_row(tid: int, name: str, played: int, won: int, lost: int,
+                gf: int, ga: int, points: int) -> str:
+    """One standings row: rank, club, И В ВО ВБ ПБ ПО П, goals, points, %."""
+    cells = [played, won, 0, 0, 0, 0, lost, f"{gf}-{ga}", points, "60.0"]
+    return _row(tid, name, cells)
+
+
+def _football_row(tid: int, name: str, rounds: list[str], played: int, won: int,
+                  drawn: int, lost: int, gf: int, ga: int, points: int,
+                  pct: str = "78.6") -> str:
+    """Second-league row: round results (``3 : 2``) sit between the club and И В Н П."""
+    cells = [*rounds, played, won, drawn, lost, f"{gf}-{ga}", points, pct]
+    return _row(tid, name, cells)
+
+
+def _titled(title: str, body: str, *, cls: str = "tournament-title", gap: str = "") -> str:
+    """A titled sub-table; ``gap`` mimics the wrapper divs group pages add."""
+    return (
+        f'<div class="{cls}">{title}</div>{gap}'
+        f'<table class="results-table"><tbody>{body}</tbody></table>'
+    )
+
+
+def _pane(dtype: str, inner: str) -> str:
+    return f'<div class="tournament-tabs__content _light" data-type="{dtype}">{inner}</div>'
+
+
+def test_standings_mhl_splits_dash_merged_conference_titles():
+    """МХЛ merges conference and tier into one title; split into both fields."""
+    html = (
+        _SEASON_EMBED
+        + _pane("all",
+                _titled("МХЛ",
+                        _hockey_row(101, "Алроса", 30, 20, 10, 120, 90, 65)
+                        + _hockey_row(102, "Сталь", 30, 18, 12, 110, 95, 60)
+                        + _hockey_row(103, "Рубин", 30, 15, 15, 100, 100, 50)
+                        + _hockey_row(104, "Чайка", 30, 12, 18, 90, 110, 40))
+                + _titled("Западная Конференция — Золотой",
+                          _hockey_row(101, "Алроса", 30, 20, 10, 120, 90, 65)
+                          + _hockey_row(102, "Сталь", 30, 18, 12, 110, 95, 60))
+                + _titled("Восточная Конференция — Серебряный",
+                          _hockey_row(103, "Рубин", 30, 15, 15, 100, 100, 50)
+                          + _hockey_row(104, "Чайка", 30, 12, 18, 90, 110, 40)))
+    )
+    table = parse_standings_html(html, "hockey/matchtv.mhl")
+    assert table is not None
+    assert [r.position for r in table.rows] == [1, 2, 3, 4]
+    by_id = {r.provider_id: r for r in table.rows}
+    assert by_id["101"].conference == "Западная Конференция"
+    assert by_id["101"].division == "Золотой"
+    assert by_id["101"].division_rank == 1
+    assert by_id["102"].conference == "Западная Конференция"
+    assert by_id["102"].division == "Золотой"
+    assert by_id["102"].division_rank == 2
+    assert by_id["103"].conference == "Восточная Конференция"
+    assert by_id["103"].division == "Серебряный"
+    assert by_id["103"].division_rank == 1
+    assert by_id["104"].division_rank == 2
+
+
+def test_standings_conference_subtable_after_division_keeps_both():
+    """Sub-table order varies: a division listed before its conference must survive."""
+    rows_ab = (
+        _hockey_row(201, "Ак Барс", 34, 22, 12, 130, 100, 70)
+        + _hockey_row(202, "Трактор", 34, 20, 14, 120, 105, 66)
+    )
+    html = (
+        _SEASON_EMBED
+        + _pane("all",
+                _titled("КХЛ", rows_ab)
+                + _titled("Дивизион Боброва", rows_ab)
+                + _titled("Западная Конференция", rows_ab))
+    )
+    table = parse_standings_html(html, "hockey/khl")
+    assert table is not None
+    for row in table.rows:
+        assert row.conference == "Западная Конференция"
+        assert row.division == "Дивизион Боброва"
+    assert [r.division_rank for r in table.rows] == [1, 2]
+
+
+_GOLD_ROWS = (
+    _football_row(301, "Динамо Кр", ["3 : 2", "1 : 2", "0 : 1"], 28, 21, 3, 4, 56, 23, 66)
+    + _football_row(302, "Родина", ["1 : 1", "0 : 0"], 28, 15, 8, 5, 44, 30, 53)
+)
+_SILVER_ROWS = _football_row(303, "Зенит-2", ["3 : 0", "1 : 1"], 28, 18, 6, 4, 50, 25, 60)
+_KO_ROWS = (
+    '<tr><td><a href="/football/_russia2d/tournament/7130/teams/399/result/" class="table-item">'
+    '<span class="table-item__name">Ставрополь</span></a></td><td>2 : 1</td></tr>'
+)
+_SCROLL_GAP = '<div class="table-scrollable _collapse-columns"><div class="table-scrollable__wrapper">'
+
+
+def test_standings_football_group_tables_union_and_ko_panel_excluded():
+    """Grouped league: no overall table — union the groups, skip the KO bracket."""
+    html = (
+        _SEASON_EMBED
+        + _pane("group",
+                _titled("Группа Золото. 1-й этап", _GOLD_ROWS,
+                        cls="tournament-title _hidden-td", gap=_SCROLL_GAP)
+                + _titled("Группа Серебро. 1-й этап", _SILVER_ROWS,
+                          cls="tournament-title _hidden-td", gap=_SCROLL_GAP))
+        + _pane("playoff", _titled("Стыковые матчи", _KO_ROWS, cls="tournament-title _sm"))
+    )
+    table = parse_standings_html(html, "soccer/rus.2.a")
+    assert table is not None
+    assert [r.provider_id for r in table.rows] == ["301", "302", "303"]
+    assert table.rows[0].conference == "Группа Золото. 1-й этап"
+    assert table.rows[2].conference == "Группа Серебро. 1-й этап"
+    # round-result columns must not leak into И В Н П / points
+    top = table.rows[0]
+    assert (top.played, top.won, top.drawn, top.lost) == (28, 21, 3, 4)
+    assert (top.goals_for, top.goals_against, top.points) == (56, 23, 66)
+
+
+def test_standings_ko_titles_skipped_on_tabless_pages():
+    """Without tab markers the whole page is the table — KO titles still excluded."""
+    html = (
+        _SEASON_EMBED
+        + _titled("Группа Золото. 1-й этап", _GOLD_ROWS)
+        + _titled("Финал четырёх", _KO_ROWS)
+    )
+    table = parse_standings_html(html, "soccer/rus.2.b")
+    assert table is not None
+    assert [r.provider_id for r in table.rows] == ["301", "302"]
+
+
+async def test_second_league_a_resolves_russia2d_tournament():
+    """End-to-end: soccer/rus.2.a -> «Россия — Leon-Вторая лига А» -> grouped table."""
+    def h(request: httpx.Request) -> httpx.Response:
+        if "/stat/tournament/search/" in request.url.path:
+            return httpx.Response(200, json=[{
+                "label": "football", "name": "Футбол",
+                "tournaments": [{
+                    "name": "Россия — Leon-Вторая лига А",
+                    "link": "/football/_russia2d/tournament/7130/",
+                }],
+            }])
+        if "/football/_russia2d/tournament/7130/table/" in request.url.path:
+            html = _SEASON_EMBED + _pane("group", _titled(
+                "Группа Золото. 1-й этап", _GOLD_ROWS,
+                cls="tournament-title _hidden-td", gap=_SCROLL_GAP))
+            return httpx.Response(200, text=html, headers={"content-type": "text/html"})
+        return httpx.Response(200, text="<html></html>")
+
+    src = _source(httpx.MockTransport(h))
+    assert src.supports("soccer/rus.2.a")
+    assert src.supports("soccer/rus.2.b")
+    table = await src.fetch_standings("soccer/rus.2.a")
+    assert table is not None
+    assert table.season == "2026/2027"
+    assert {r.conference for r in table.rows} == {"Группа Золото. 1-й этап"}
+
+
+async def test_unresolved_tournament_logs_warning(caplog):
+    """A renamed tournament must surface as a warning, not a silent empty table."""
+    import logging
+
+    def h(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[{"label": "football", "name": "Футбол",
+                                          "tournaments": []}])
+
+    src = _source(httpx.MockTransport(h))
+    with caplog.at_level(logging.WARNING, logger="app.core.sources.championat"):
+        table = await src.fetch_standings("soccer/rus.2.a")
+    assert table is None
+    assert "Вторая лига А" in caplog.text

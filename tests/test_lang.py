@@ -200,3 +200,96 @@ def test_russian_provider_live_clock_and_table_groups_follow_language(tmp_path, 
         assert en["division"] == "Chernyshev Division"
         assert ru["conference"] == "Восточная конференция — Золотой"
         assert ru["division"] == "Дивизион Чернышёва"
+
+
+# ------------------------------------------------------- conference canonicalisation (stage 19)
+
+def _seed_standings(tmp_path, monkeypatch, leagues, tables):
+    """Fresh DB with the given leagues and persisted standings tables."""
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "lang2.db"))
+    from app import config, db
+
+    config.get_settings.cache_clear()
+    db._engine = None
+    db._SessionLocal = None
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    for lid, name, sport, provider in leagues:
+        session.add(models.League(id=lid, name=name, sport=sport, source_hint=provider))
+    session.commit()
+    for table in tables:
+        persist_standings(session, table)
+    session.commit()
+    return session
+
+
+def test_stored_conference_and_division_labels_canonicalise(tmp_path, monkeypatch):
+    """Case/ё variants converge on the canonical RU form; English passes through."""
+    session = _seed_standings(
+        tmp_path, monkeypatch,
+        [("hockey/matchtv.mhl", "Молодёжная хоккейная лига", "hockey", "championat"),
+         ("basketball/nba", "NBA", "basketball", "espn")],
+        [StandingTable(
+            league_id="hockey/matchtv.mhl", season="2026/2027", rows=[
+                # championat capitalises «Конференция»; the API form is lowercase
+                StandingRow(provider="championat", league_id="hockey/matchtv.mhl",
+                            season="2026/2027", provider_id="c1", name="Алроса",
+                            position=1, played=1, points=2,
+                            conference="Западная Конференция", division="Золотой"),
+                StandingRow(provider="championat", league_id="hockey/matchtv.mhl",
+                            season="2026/2027", provider_id="c2", name="Сталь",
+                            position=2, played=1, points=1,
+                            conference="Восточная Конференция", division="Серебряный"),
+            ]),
+         StandingTable(
+            league_id="basketball/nba", season="2026", rows=[
+                # ESPN's English label must survive untouched
+                StandingRow(provider="espn", league_id="basketball/nba",
+                            season="2026", provider_id="e1", name="Boston Celtics",
+                            position=1, played=1, points=1,
+                            conference="Eastern Conference"),
+            ]),
+        ])
+
+    with TestClient(app) as client:
+        mhl_ru = client.get("/leagues/standings",
+                            params={"league_id": "hockey/matchtv.mhl", "lang": "ru"}).json()
+        assert [r["conference"] for r in mhl_ru] == [
+            "Западная конференция", "Восточная конференция"]
+        assert [r["division"] for r in mhl_ru] == ["Золотой", "Серебряный"]
+        mhl_en = client.get("/leagues/standings",
+                            params={"league_id": "hockey/matchtv.mhl"}).json()
+        assert [r["conference"] for r in mhl_en] == [
+            "Western Conference", "Eastern Conference"]
+        nba_en = client.get("/leagues/standings", params={"league_id": "basketball/nba"}).json()
+        assert nba_en[0]["conference"] == "Eastern Conference"  # untouched passthrough
+    session.close()
+
+
+def test_short_conference_forms_canonicalise(tmp_path, monkeypatch):
+    """«Запад»/«Восток» (sports.ru-style) land on the full RU label, EN-localise."""
+    session = _seed_standings(
+        tmp_path, monkeypatch,
+        [("hockey/matchtv.whl", "ЖХЛ", "hockey", "sportsru")],
+        [StandingTable(
+            league_id="hockey/matchtv.whl", season="2026/2027", rows=[
+                StandingRow(provider="sportsru", league_id="hockey/matchtv.whl",
+                            season="2026/2027", provider_id="w1", name="Алроса-2",
+                            position=1, played=1, points=2,
+                            conference="Запад"),
+                StandingRow(provider="sportsru", league_id="hockey/matchtv.whl",
+                            season="2026/2027", provider_id="w2", name="Торпедо-2",
+                            position=2, played=1, points=1,
+                            conference="восток"),  # case-insensitive match
+            ]),
+        ])
+
+    with TestClient(app) as client:
+        ru = client.get("/leagues/standings",
+                        params={"league_id": "hockey/matchtv.whl", "lang": "ru"}).json()
+        assert [r["conference"] for r in ru] == [
+            "Западная конференция", "Восточная конференция"]
+        en = client.get("/leagues/standings", params={"league_id": "hockey/matchtv.whl"}).json()
+        assert [r["conference"] for r in en] == [
+            "Western Conference", "Eastern Conference"]
+    session.close()

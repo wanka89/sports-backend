@@ -26,6 +26,54 @@ def _now_ms() -> int:
     return int(dt.datetime.now(dt.UTC).timestamp() * 1000)
 
 
+def _canon_key(value: str) -> str:
+    return value.strip().casefold().replace("ё", "е")
+
+
+#: Canonical RU conference labels (keyed by :func:`_canon_key`) so spelling
+#: variants across sources converge on one stored form: sports.ru's short
+#: «Запад»/«Восток», championat's capitalised «Западная Конференция».
+#: English ESPN values ("Eastern Conference") are absent on purpose — they
+#: pass through untouched and the API translates them per language.
+_CONFERENCE_CANON: dict[str, str] = {
+    _canon_key(label): label
+    for label in (
+        "Западная конференция",
+        "Восточная конференция",
+    )
+}
+_CONFERENCE_CANON.update({"запад": "Западная конференция", "восток": "Восточная конференция"})
+
+#: Canonical RU division labels (the forms the UI/localiser expects), incl.
+#: the МХЛ tier names; English values pass through like conferences.
+_DIVISION_CANON: dict[str, str] = {
+    _canon_key(label): label
+    for label in (
+        "Атлантический дивизион",
+        "Центральный дивизион",
+        "Юго-Восточный дивизион",
+        "Северо-Западный дивизион",
+        "Тихоокеанский дивизион",
+        "Юго-Западный дивизион",
+        "Столичный дивизион",
+        "Дивизион Боброва",
+        "Дивизион Тарасова",
+        "Дивизион Харламова",
+        "Дивизион Чернышёва",
+        "Золотой",
+        "Серебряный",
+        "Бронзовый",
+    )
+}
+
+
+def _canon_label(value: str | None, canon: dict[str, str]) -> str | None:
+    """Canonicalise a stored conference/division label; unknown values pass through."""
+    if not value:
+        return value
+    return canon.get(_canon_key(value), value)
+
+
 def _sport_of(league_id: str | None) -> str:
     """Sport segment of a catalog league id ('' when unknown)."""
     return league_id.split("/", 1)[0] if league_id and "/" in league_id else ""
@@ -321,6 +369,8 @@ def persist_standings(session: Session, table: StandingTable) -> int:
     the table (transfers, relegations) without extra bookkeeping. Club
     identities resolve through the same ``_resolve_club`` as games, so a club
     appearing in both games and standings is one record with artwork.
+    Conference/division labels are canonicalised (case/ё variants and the
+    short «Запад»/«Восток» forms converge; English ESPN labels pass through).
     """
     (
         session.query(models.Standing)
@@ -355,8 +405,8 @@ def persist_standings(session: Session, table: StandingTable) -> int:
                 points=row.points,
                 goals_for=row.goals_for,
                 goals_against=row.goals_against,
-                conference=row.conference,
-                division=row.division,
+                conference=_canon_label(row.conference, _CONFERENCE_CANON),
+                division=_canon_label(row.division, _DIVISION_CANON),
                 division_rank=row.division_rank,
                 updated_ms=_now_ms(),
             )

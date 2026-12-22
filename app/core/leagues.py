@@ -79,6 +79,9 @@ BUILTIN: list[League] = [
     _football("soccer/usa.1", "МЛС", "MLS", frozenset({"US", "CA"}), "espn"),
     # -- Football: Russia / CIS (sports.ru focus) --
     _football(RPL, "Российская Премьер-лига", "Russian Premier League", frozenset(), "sportsru"),
+    # Second League A/B (stage 19): grouped tables served by championat.
+    _football("soccer/rus.2.a", "Вторая лига А", "Second League A", frozenset(), "championat"),
+    _football("soccer/rus.2.b", "Вторая лига Б", "Second League B", frozenset(), "championat"),
     _football(EKSTRAKLASA, "Экстракласс", "Ekstraklasa", frozenset(), "matchtv"),
     # -- Hockey --
     _hockey("hockey/nhl", "НХЛ", "NHL", frozenset({"US", "CA"}), "nhl"),
