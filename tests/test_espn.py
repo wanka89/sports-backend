@@ -178,6 +178,138 @@ def test_parse_standings_garbage_is_none():
     assert parse_standings({"season": {"seasonYears": "nope"}}, "soccer/sco.1") is None
 
 
+# --------------------------------------------- stage 19: divisions and overall order
+
+
+def _entry(team_id: str, name: str, **stats: int) -> dict:
+    """Minimal standings entry: team identity plus named stats."""
+    return {
+        "team": {"id": team_id, "displayName": name},
+        "stats": [{"name": k, "value": v} for k, v in stats.items()],
+    }
+
+
+def test_parse_standings_soccer_conferences():
+    """Stage 19: conference-split soccer (MLS) must not lose children[1:]."""
+    payload = {
+        "season": {"seasonYears": "2026-27"},
+        "children": [
+            {"name": "Eastern Conference", "standings": {"entries": [
+                _entry("1", "Inter Miami CF", gamesPlayed=10, wins=6, ties=2,
+                       losses=2, pointsFor=20, pointsAgainst=12, points=20),
+                _entry("2", "Columbus Crew", gamesPlayed=10, wins=4, ties=3,
+                       losses=3, pointsFor=14, pointsAgainst=13, points=15),
+            ]}},
+            {"name": "Western Conference", "standings": {"entries": [
+                _entry("3", "LA Galaxy", gamesPlayed=10, wins=3, ties=3,
+                       losses=4, pointsFor=11, pointsAgainst=15, points=12),
+            ]}},
+        ],
+    }
+    table = parse_standings(payload, "soccer/usa.1")
+    assert table is not None
+    assert len(table.rows) == 3
+    # every row carries its conference (ESPN English, localised at render)
+    assert {r.conference for r in table.rows} == {"Eastern Conference", "Western Conference"}
+    assert all(r.conference for r in table.rows)
+    # league-wide position in payload order — no per-conference restart
+    assert [r.position for r in table.rows] == [1, 2, 3]
+    assert all(r.division is None and r.division_rank is None for r in table.rows)
+    top = table.rows[0]
+    assert top.won == 6 and top.drawn == 2 and top.lost == 2
+    assert top.goals_for == 20 and top.goals_against == 12
+
+
+def test_parse_standings_divisions_from_grand_children():
+    """Stage 19: division grandChildren fill division + division_rank."""
+    payload = {
+        "season": {"seasonYears": "2026-27"},
+        "children": [
+            {"name": "Eastern Conference", "grandChildren": [
+                {"name": "Atlantic Division", "standings": {"entries": [
+                    _entry("1", "Boston Bruins", gamesPlayed=10, wins=7, losses=3, points=17),
+                    _entry("2", "Buffalo Sabres", gamesPlayed=10, wins=4, losses=6, points=9),
+                ]}},
+                {"name": "Metropolitan Division", "standings": {"entries": [
+                    _entry("3", "Washington Capitals", gamesPlayed=10, wins=6, losses=4, points=13),
+                    _entry("4", "New York Rangers", gamesPlayed=10, wins=5, losses=5, points=11),
+                    _entry("5", "New Jersey Devils", gamesPlayed=10, wins=3, losses=7, points=7),
+                ]}},
+            ]},
+            {"name": "Western Conference", "grandChildren": [
+                {"name": "Central Division", "standings": {"entries": [
+                    _entry("6", "Colorado Avalanche", gamesPlayed=10, wins=8, losses=2, points=19),
+                ]}},
+            ]},
+        ],
+    }
+    table = parse_standings(payload, "hockey/nhl")
+    assert table is not None
+    rows = table.rows
+    assert len(rows) == 6
+    # league-wide ranking across conferences and divisions, payload order
+    assert [r.position for r in rows] == list(range(1, 7))
+    # division name from the grandChild, rank restarting inside each one
+    by_division: dict[str, list] = {}
+    for r in rows:
+        by_division.setdefault(r.division, []).append(r)
+    assert set(by_division) == {"Atlantic Division", "Metropolitan Division",
+                                "Central Division"}
+    for division_rows in by_division.values():
+        assert [r.division_rank for r in division_rows] == \
+            list(range(1, len(division_rows) + 1))
+    # the conference still comes from the child name
+    conference_of = {r.division: r.conference for r in rows}
+    assert conference_of["Atlantic Division"] == "Eastern Conference"
+    assert conference_of["Central Division"] == "Western Conference"
+    assert rows[0].name == "Boston Bruins" and rows[0].division_rank == 1
+
+
+def test_parse_standings_soccer_single_child_stays_flat():
+    """Stage 19 regression: a lone season-group child is not a conference."""
+    payload = {
+        "season": {"seasonYears": "2026-27"},
+        "children": [
+            {"name": "2026-27 English Premier League", "standings": {"entries": [
+                _entry("57", "Arsenal FC", gamesPlayed=10, wins=7, ties=2, losses=1,
+                       pointsFor=21, pointsAgainst=8, points=23),
+                _entry("58", "Liverpool FC", gamesPlayed=10, wins=6, ties=3, losses=1,
+                       pointsFor=19, pointsAgainst=9, points=21),
+                _entry("59", "Manchester City", gamesPlayed=10, wins=5, ties=3, losses=2,
+                       pointsFor=17, pointsAgainst=10, points=18),
+            ]}},
+        ],
+    }
+    table = parse_standings(payload, "soccer/eng.1")
+    assert table is not None
+    assert [r.position for r in table.rows] == [1, 2, 3]
+    assert all(r.conference is None for r in table.rows)
+    assert all(r.division is None and r.division_rank is None for r in table.rows)
+
+
+def test_parse_standings_hockey_position_continuous_across_conferences():
+    """Stage 19: KHL/NHL fallback tables must not repeat position=1 per child."""
+    payload = {
+        "season": {"seasonYears": "2026-27"},
+        "children": [
+            {"name": "Eastern Conference", "standings": {"entries": [
+                _entry("1", "Boston Bruins", gamesPlayed=10, wins=7, losses=3, points=17),
+                _entry("2", "Buffalo Sabres", gamesPlayed=10, wins=5, losses=5, points=15),
+            ]}},
+            {"name": "Western Conference", "standings": {"entries": [
+                _entry("3", "Colorado Avalanche", gamesPlayed=10, wins=6, losses=4, points=16),
+                _entry("4", "San Jose Sharks", gamesPlayed=10, wins=2, losses=8, points=12),
+            ]}},
+        ],
+    }
+    table = parse_standings(payload, "hockey/nhl")
+    assert table is not None
+    assert [r.position for r in table.rows] == [1, 2, 3, 4]
+    assert len({r.position for r in table.rows}) == 4  # unique overall order
+    assert {r.conference for r in table.rows} == {"Eastern Conference", "Western Conference"}
+    assert all(r.division is None and r.division_rank is None for r in table.rows)
+
+
 def test_espn_names_stay_english_with_russian_translation():
     """Stage-16: English is canonical, the Russian translation rides in name_ru."""
     games = parse_scoreboard(_fixture("scoreboard_nhl.json"), "hockey/nhl")

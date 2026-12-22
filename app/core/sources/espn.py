@@ -9,9 +9,10 @@ and no cookie wall — unlike championat, nothing has to be reverse-engineered:
   sport-level scoreboard, so each league is its own request.
 * ``/apis/v2/sports/{sport}/{slug}/standings`` — the current-season table
   (no ``season`` param needed: the API defaults to the live season and names
-  it in ``season.seasonYears``, e.g. "2026-27"). Hockey/basketball arrive as
-  conference children; soccer as a single season group. Baseball is the
-  exception: its seasons are single-year ("2026") and the default request
+  it in ``season.seasonYears``, e.g. "2026-27"). Hockey/basketball and
+  conference-split soccer (MLS) arrive as conference children, division
+  splits ride along as ``grandChildren``; plain soccer as a single season
+  group. Baseball is the exception: its seasons are single-year ("2026") and the default request
   returns an off-season stub for the *next* year, so its table parses to
   ``None`` until we revisit season selection for it.
 
@@ -285,11 +286,18 @@ def _stat(stats: list[dict], name: str) -> int | None:
 
 
 def _rows_from_entries(entries: list[dict], league_id: str, season: str,
-                        conference: str | None) -> list[StandingRow]:
-    """Standings entries -> rows for one (sub)table, in listed order."""
+                        conference: str | None, division: str | None = None,
+                        position_start: int = 1) -> list[StandingRow]:
+    """Standings entries -> rows for one (sub)table, in listed order.
+
+    ``position_start`` keeps ``position`` a league-wide ranking across
+    sub-tables (payload order, no duplicates between conferences), while
+    ``division_rank`` restarts at 1 inside each division.
+    """
     sport = league_id.split("/", 1)[0]
     rows: list[StandingRow] = []
-    for rank, entry in enumerate(entries, start=1):
+    for idx, entry in enumerate(entries):
+        rank = position_start + idx
         team = entry.get("team") or {}
         name = team.get("displayName") or team.get("name") or ""
         stats = entry.get("stats") or []
@@ -325,6 +333,8 @@ def _rows_from_entries(entries: list[dict], league_id: str, season: str,
                 goals_for=goals_for,
                 goals_against=goals_against,
                 conference=conference,  # ESPN English; the API localises for ru
+                division=division,
+                division_rank=(idx + 1) if division else None,
             )
         )
     return rows
@@ -333,8 +343,13 @@ def _rows_from_entries(entries: list[dict], league_id: str, season: str,
 def parse_standings(payload: dict, league_id: str) -> StandingTable | None:
     """Standings JSON -> StandingTable, or ``None`` when unparsable.
 
-    Soccer arrives as one season group under ``children`` (no conferences);
-    hockey/basketball as conference children, each a full table.
+    ``children`` are the sub-tables: hockey/basketball and conference-split
+    soccer (MLS) arrive as conference children, a division-split league
+    carries divisions as ``grandChildren`` inside a conference. A lone
+    soccer child is the season group itself ("2026-27 English Premier
+    League"), not a conference, so it stays flat. ``position`` is the
+    league-wide ranking in payload order; ``division_rank`` restarts inside
+    each division.
     """
     season = _season_key(payload.get("season"))
     if not season:
@@ -349,15 +364,28 @@ def parse_standings(payload: dict, league_id: str) -> StandingTable | None:
         return table or None
 
     children = payload.get("children") or []
-    if sport == "soccer" and children:
-        entries = (children[0].get("standings") or {}).get("entries") or []
-        table.rows = _rows_from_entries(entries, league_id, season, None)
-        return table or None
+    # A single soccer child is the season group, not a conference — keep
+    # its name out of the rows (conference stays None, as before).
+    flat_single = sport == "soccer" and len(children) == 1
 
-    for child in children:  # hockey/basketball: one child per conference
+    position = 0
+    for child in children:  # one child per conference (or season group)
+        conference = None if flat_single else child.get("name")
+        divisions = child.get("grandChildren") or []
+        if divisions:  # conference carrying division sub-tables
+            for division in divisions:
+                entries = (division.get("standings") or {}).get("entries") or []
+                rows = _rows_from_entries(entries, league_id, season, conference,
+                                          division.get("name"),
+                                          position_start=position + 1)
+                position += len(rows)
+                table.rows.extend(rows)
+            continue
         entries = (child.get("standings") or {}).get("entries") or []
-        if entries:
-            table.rows.extend(_rows_from_entries(entries, league_id, season, child.get("name")))
+        rows = _rows_from_entries(entries, league_id, season, conference,
+                                  position_start=position + 1)
+        position += len(rows)
+        table.rows.extend(rows)
 
     return table or None
 
