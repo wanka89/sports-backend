@@ -639,10 +639,16 @@ html, body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  overflow: hidden;
+  /* stage 30.2: clip (not hidden) rounds the corners without creating a
+     scroll container — otherwise the sticky header would lock to this box
+     instead of the page scroll */
+  overflow: clip;
 }
 
-.table-scroll { overflow: auto; max-height: 72vh; }
+/* stage 30.2: no inner vertical scroll — the table flows with the page at
+   full height; a 72vh box with its own scrollbar read as a broken double
+   scroll. Horizontal scrolling for narrow screens: see <=900px query. */
+.table-scroll { overflow: clip; }
 
 table.standings {
   width: 100%;
@@ -660,7 +666,8 @@ table.standings {
   text-transform: uppercase;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-  /* stage 30: header stays put while the body scrolls */
+  /* stage 30.2: header sticks to the viewport while the page scrolls the
+     full-height table (stage 30 locked it to the inner 72vh box instead) */
   position: sticky;
   top: 0;
   z-index: 3;
@@ -1143,4 +1150,5 @@ code.inline {
   table.standings { font-size: 12px; }
   .standings th, .standings td { padding: 8px 8px; }
   .club-cell .name { max-width: 16ch; }
+  .table-scroll { overflow-x: auto; }
 }
