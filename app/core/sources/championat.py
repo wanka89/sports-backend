@@ -8,7 +8,10 @@ response is content-type-checked and degrades to a warning rather than a crash:
   tournament that day, with live scores, statuses, winners and club logos.
   One request covers all leagues, and each tournament node carries its URL
   section (``link``) plus a display name — enough to map it to a catalog
-  league without any id lookup.
+  league without any id lookup. Tennis (ATP/WTA) rides the same feed — stage
+  25 merged the former championat_tennis provider in; grand-slam tournaments
+  split tours by the competition name, and uncatalogued sections (Davis/Fed
+  Cup, Olympic tennis) are skipped.
 * ``/stat/tournament/search/`` — the tournament catalog. Tournament ids rotate
   per season, so they are resolved here at runtime and cached (never
   hardcoded). Standings live at ``/<sport>/_<section>/tournament/<id>/table/``
@@ -83,6 +86,18 @@ LEAGUE_TARGETS: dict[str, tuple[str, str, str]] = {
     "basketball/nba": ("basketball", "nba", "регулярный чемпионат"),
     "basketball/matchtv.vtb": ("basketball", "vtbleague", "Единая лига"),
 }
+
+#: the tennis leagues championat serves too (stage 25, merged from the former
+#: championat_tennis provider — same day feed, different match schema)
+TENNIS_LEAGUES: frozenset[str] = frozenset({"tennis/atp", "tennis/wta"})
+
+#: tennis status labels that mean the match is over (or will never be played)
+_TERMINAL_LABELS = frozenset({"fin", "cans", "postpon"})
+
+#: WTA markers inside a grand-slam competition name
+_WTA_NAME_RE = re.compile(r"\(ж\)|девуш|женщин", re.IGNORECASE)
+#: tour section inside a tennis tournament link: /tennis/_atp/tournament/<id>/grid/
+_SECTION_RE = re.compile(r"/tennis/_([a-z-]+)/tournament/")
 
 #: one limiter shared by every ChampionatSource instance (stage-4 politeness)
 _limiter: RateLimiter | None = None
@@ -223,6 +238,9 @@ def parse_day(payload: dict) -> list[GameRecord]:
     """Day-data JSON -> GameRecords for every league we serve."""
     games: list[GameRecord] = []
     for sport_label, block in (payload.get("matches") or {}).items():
+        if sport_label == "tennis":
+            games.extend(_tennis_day(block))  # stage 25: merged from championat_tennis
+            continue
         for node in (block.get("tournaments") or {}).values():
             league_id = _league_for_node(sport_label, node)
             if league_id is None:
@@ -231,6 +249,150 @@ def parse_day(payload: dict) -> list[GameRecord]:
                 game = _to_game(match, league_id, sport_label)
                 if game is not None:
                     games.append(game)
+    return games
+
+
+# --------------------------------------------------------------------------- tennis (stage 25)
+
+def _tennis_league_for(section: str | None, names: list[str]) -> str | None:
+    """Map a tennis tournament to a catalog league id, or ``None`` to skip.
+
+    ``section`` comes from the tournament link (``_atp``/``_wta``/
+    ``_grandslam``/...); grand slams need the competition name to tell the
+    tours apart: a ``(ж)`` marker or «девушки/женщин» means WTA, anything
+    else (``(м)``, plain names) is mapped to **ATP** — an unmarked slam is
+    treated as men's rather than dropped, since dropping would silently lose
+    the match. Unknown sections (Davis/Fed Cup, Olympic tennis) are not in
+    the catalog and are skipped silently.
+    """
+    if section == "atp":
+        return "tennis/atp"
+    if section == "wta":
+        return "tennis/wta"
+    if section == "grandslam":
+        return "tennis/wta" if any(_WTA_NAME_RE.search(n) for n in names) else "tennis/atp"
+    return None
+
+
+def _tennis_state(match: dict) -> str:
+    """Tennis flags/status -> our pre/live/post lifecycle.
+
+    Unlike the team path this treats ``fin``/``cans``/``postpon`` labels as
+    post: a tennis day row keeps its clock label long after the match ended.
+    """
+    flags = match.get("flags") or {}
+    if flags.get("is_played") or flags.get("is_passed"):
+        return "post"
+    if flags.get("live"):
+        return "live"
+    label = str((match.get("status") or {}).get("label") or "").lower()
+    if label in _TERMINAL_LABELS:
+        return "post"  # finished, cancelled or postponed — done for our purposes
+    if label:
+        return "live"  # a set clock is running even if the flag lags
+    return "pre"
+
+
+def _match_slug(match: dict) -> str:
+    """Stable id piece from the match URL: ``/tennis/_atp/tournament/80690/match/1535580/``
+    -> ``tennis-_atp-tournament-80690-match-1535580``; the bare match id is the
+    fallback when the feed omits the link (pre-match rows sometimes do).
+    """
+    link = (match.get("link") or "").strip()
+    if link:
+        return link.strip("/").replace("/", "-")
+    return str(match.get("id") or "")
+
+
+def _set_scores(match: dict) -> str:
+    """Set-by-set score line (``"6:4 6:0"``) or ``""`` when the feed has none."""
+    score = match.get("score") or {}
+    direct = score.get("direct") or {}
+    return str(direct.get("main") or "")
+
+
+def _tennis_side(team: dict | None) -> SideRecord | None:
+    """One player side; ``provider_id`` is the championat player id when known."""
+    if not team:
+        return None
+    players = team.get("players") or []
+    player_id = str(players[0]["id"]) if players and players[0].get("id") else None
+    name = team.get("name") or ""
+    if not name and players:
+        name = " ".join(p for p in (players[0].get("surname"), players[0].get("name")) if p)
+    return SideRecord(provider=PROVIDER, provider_id=player_id, name=name)
+
+
+def _tennis_game(match: dict, league_id: str, tournament_name: str) -> GameRecord | None:
+    """Map one championat tennis match node to a GameRecord; ``None`` if unusable."""
+    teams = match.get("teams") or []
+    if len(teams) < 2:
+        return None
+    start_ms, time_valid = _start_ms(match.get("date") or "", match.get("time"))
+    if start_ms is None:
+        return None  # without a date the record cannot be placed on the calendar
+    state = _tennis_state(match)
+
+    home = _tennis_side(teams[0])
+    away = _tennis_side(teams[1])
+
+    # scores only make sense once the match is under way or done; "pre" rows
+    # carry no set data we must not surface
+    sets = _set_scores(match) if state != "pre" else ""
+    if sets and home is not None and away is not None:
+        tokens = sets.split()
+        for side, index in ((home, 0), (away, 1)):
+            side.score = " ".join(t.split(":")[index] for t in tokens if ":" in t)
+
+    if teams[0].get("winner") == 1 and home:
+        home.winner = True
+    elif teams[1].get("winner") == 1 and away:
+        away.winner = True
+
+    # status: the set line once there is one, the round («1-й круг», «Финал»)
+    # before/during the match
+    round_name = (match.get("group") or {}).get("name") or None
+    status_text = sets or round_name
+
+    players_line = match.get("name") or ""
+    title = f"{tournament_name}: {players_line}" if tournament_name else players_line
+
+    return GameRecord(
+        id=f"{PROVIDER}:tennis:{_match_slug(match)}",
+        league_id=league_id,
+        source=PROVIDER,
+        start_ms=start_ms,
+        state=state,
+        status_text=status_text,
+        title=title,
+        home=home,
+        away=away,
+        time_valid=time_valid,
+    )
+
+
+def _tennis_day(block: dict) -> list[GameRecord]:
+    """The tennis block of the day feed -> GameRecords for ATP and WTA.
+
+    Off-season months simply carry no ``tennis`` block (an empty day is
+    normal, not an error); the match-level ``section`` overrides the
+    tournament link's section when present.
+    """
+    games: list[GameRecord] = []
+    for node in (block.get("tournaments") or {}).values():
+        link = node.get("link") or ""
+        m = _SECTION_RE.search(link)
+        node_section = m.group(1) if m else None
+        node_name = node.get("name") or ""
+        for match in node.get("matches") or []:
+            comp = ((match.get("tournament") or {}).get("name")) or ""
+            section = match.get("section") or node_section
+            league_id = _tennis_league_for(section, [comp, node_name])
+            if league_id is None:
+                continue  # Davis/Fed Cup/Olympic and other uncatalogued sections
+            game = _tennis_game(match, league_id, comp or node_name)
+            if game is not None:
+                games.append(game)
     return games
 
 # ------------------------------------------------------------------ standings (HTML)
@@ -506,7 +668,7 @@ class ChampionatSource(Source):
             return resp.json() if want == "json" else resp.text
 
     def supports(self, league_id: str) -> bool:
-        return league_id in LEAGUE_TARGETS
+        return league_id in LEAGUE_TARGETS or league_id in TENNIS_LEAGUES
 
     async def _resolve_tournament_id(self, sport_label: str, section: str, keyword: str) -> str | None:
         """Catalog lookup for one tournament's current-season id, cached."""

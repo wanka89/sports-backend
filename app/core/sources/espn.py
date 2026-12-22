@@ -6,7 +6,11 @@ and no cookie wall — unlike championat, nothing has to be reverse-engineered:
 * ``/apis/site/v2/sports/{sport}/{slug}/scoreboard?dates=YYYYMMDD`` — one
   league's day: events with UTC timestamps, statuses (pre/in/post), competitor
   scores, winners and club logos (``a.espncdn.com`` CDN). ESPN has no
-  sport-level scoreboard, so each league is its own request.
+  sport-level scoreboard, so each league is its own request. The MMA
+  scoreboard is the exception to one-event-one-game: a UFC event carries the
+  whole fight card (9-14 bouts, both fighters inlined) in ``competitions[]``,
+  so the mma branch of ``parse_scoreboard`` walks events -> competitions
+  (stage 25 merged the former espnmma provider back in).
 * ``/apis/v2/sports/{sport}/{slug}/standings`` — the current-season table
   (no ``season`` param needed: the API defaults to the live season and names
   it in ``season.seasonYears``, e.g. "2026-27"). Hockey/basketball and
@@ -82,9 +86,10 @@ LEAGUE_TARGETS: dict[str, tuple[str, str]] = {
     "baseball/mlb": ("baseball", "mlb"),
     # event-style set (stage 16v audit): NFL is a normal team league; the
     # tennis scoreboards carry tournament-level events (matches appear as
-    # per-match events during a tournament); UFC competitors are fighters
-    # (``athlete``, no ``team``/``id``); F1 events are race sessions without
-    # home/away sides — stored title-only so the calendar shows the schedule.
+    # per-match events during a tournament); the UFC scoreboard serves fight
+    # cards — one event, every bout in ``competitions[]`` (stage 25 merged
+    # espnmma back in); F1 events are race sessions without home/away sides
+    # — stored title-only so the calendar shows the schedule.
     "football/nfl": ("football", "nfl"),
     "tennis/atp": ("tennis", "atp"),
     "tennis/wta": ("tennis", "wta"),
@@ -192,9 +197,8 @@ def _status_text(status: dict | None) -> str | None:
 def _side_record(comp: dict | None, with_score: bool) -> SideRecord | None:
     """One competitor -> SideRecord (club identity + artwork, score optional).
 
-    Team sports carry ``team``; MMA fight cards carry ``athlete`` instead
-    (fighters are clubs too — no artwork, no stable id, so ``logo_url``/
-    ``provider_id`` stay empty and the collector keys them by name).
+    Team sports carry ``team``; the mma fight-card path parses athletes
+    separately (``_fighter``), so this stays team-only.
     """
     if not comp:
         return None
@@ -219,7 +223,8 @@ def _to_game(event: dict, league_id: str) -> GameRecord | None:
 
     Racing sessions (F1) have no home/away sides — the race is stored
     title-only so the calendar shows the schedule. Everything else needs two
-    competitors: team sports carry ``team``, MMA fight cards ``athlete``.
+    competitors carrying ``team`` — the mma league never reaches here
+    (``parse_scoreboard`` dispatches fight cards to ``_to_mma_game``).
     """
     sport = league_id.split("/", 1)[0]
     comp = (event.get("competitions") or [{}])[0]
@@ -247,8 +252,8 @@ def _to_game(event: dict, league_id: str) -> GameRecord | None:
     if len(competitors) < 2:
         return None
 
-    # Place sides by their homeAway flag; fight cards without flags (MMA)
-    # fall back to list order — the first competitor becomes home.
+    # Place sides by their homeAway flag; unflagged feeds fall back to list
+    # order — the first competitor becomes home.
     flagged = any(c.get("homeAway") in ("home", "away") for c in competitors)
     sides: dict[str, SideRecord | None] = {}
     for idx, side_comp in enumerate(competitors):
@@ -276,9 +281,99 @@ def _to_game(event: dict, league_id: str) -> GameRecord | None:
     )
 
 
+def _fighter(entry: dict) -> SideRecord | None:
+    """One competitor entry -> SideRecord; ``None`` when it has no name."""
+    athlete = entry.get("athlete") or {}
+    name = athlete.get("displayName") or athlete.get("fullName") or ""
+    if not name:
+        return None
+    provider_id = entry.get("id") or athlete.get("id")
+    return SideRecord(
+        provider=PROVIDER,
+        provider_id=str(provider_id) if provider_id else None,
+        name=name,
+        short_name=athlete.get("shortName"),
+        winner=bool(entry.get("winner")),
+    )
+
+
+def _sides(competitors: object) -> tuple[SideRecord | None, SideRecord | None]:
+    """The bout's two fighters -> (home, away); ``order`` 1 is the home side.
+
+    ESPN lists the competitors in no fixed position (order 2 may come first),
+    so placement keys on the ``order`` field, falling back to list position.
+    """
+    home: SideRecord | None = None
+    away: SideRecord | None = None
+    for entry in competitors or []:
+        if entry.get("type") not in (None, "athlete"):
+            continue  # teams/coaches never appear here, but stay defensive
+        side = _fighter(entry)
+        if side is None:
+            return None, None
+        if entry.get("order") == 2 and away is None:
+            away = side
+        elif home is None:
+            home = side
+        elif away is None:
+            away = side
+    return home, away
+
+
+def _to_mma_game(event: dict, comp: dict, league_id: str) -> GameRecord | None:
+    """One competition (bout) of a UFC event -> GameRecord, or ``None``.
+
+    The mma scoreboard serves fight cards (stage 25, merged from espnmma):
+    one event is a whole day's card and ``competitions[]`` carries every
+    bout with both fighters. A bout id needs the event *and* the competition
+    id; bouts missing either are unusable and dropped. The weight class
+    (``type.abbreviation``) rides in ``status_text``.
+    """
+    event_id = str(event.get("id") or "")
+    comp_id = str(comp.get("id") or "")
+    if not event_id or not comp_id:
+        return None
+    start_ms, time_valid = _start_ms(comp.get("date") or event.get("date"))
+    if start_ms is None:
+        return None  # no usable start time — same rule as the team sports
+    home, away = _sides(comp.get("competitors"))
+    if home is None or away is None:
+        return None
+    ctype = comp.get("type") or {}
+    weight = ctype.get("abbreviation") or ctype.get("text")
+    status = comp.get("status") or event.get("status") or {}
+    return GameRecord(
+        id=f"{PROVIDER}:mma:{event_id}:{comp_id}",
+        league_id=league_id,
+        source=PROVIDER,
+        start_ms=start_ms,
+        state=_state((status.get("type") or {}).get("state")),
+        end_ms=None,
+        status_text=weight,
+        title=f"{event.get('name') or 'UFC'}: {home.name} vs {away.name}",
+        home=home,
+        away=away,
+        all_day=False,
+        time_valid=time_valid,
+    )
+
+
 def parse_scoreboard(payload: dict, league_id: str) -> list[GameRecord]:
-    """Scoreboard JSON -> GameRecords for one league."""
+    """Scoreboard JSON -> GameRecords for one league.
+
+    The mma league is the exception: its events are fight cards, so the
+    games are the ``competitions[]`` entries (deduped by id), not the events.
+    """
     games: list[GameRecord] = []
+    if league_id.split("/", 1)[0] == "mma":
+        seen: set[str] = set()
+        for event in payload.get("events") or []:
+            for comp in event.get("competitions") or []:
+                game = _to_mma_game(event, comp, league_id)
+                if game is not None and game.id not in seen:
+                    seen.add(game.id)
+                    games.append(game)
+        return games
     for event in payload.get("events") or []:
         game = _to_game(event, league_id)
         if game is not None:
@@ -545,6 +640,8 @@ class EspnSource(Source):
         if target is None:
             return None
         sport, slug = target
+        if sport == "mma":
+            return None  # UFC has no standings table — fight cards only
         url = (RANKINGS_URL if league_id.startswith("tennis/") else STANDINGS_URL)
         try:
             payload = await self._get(url.format(sport=sport, slug=slug))

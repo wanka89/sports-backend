@@ -13,14 +13,18 @@ from app.core.sources.championat import (
     ChampionatSource,
     _season,
     _state,
+    _tennis_league_for,
+    _tennis_state,
     parse_day,
     parse_standings_html,
 )
 from app.db import get_session
 
 FIXTURES = Path(__file__).parent / "fixtures" / "championat"
+TENNIS_FIXTURES = Path(__file__).parent / "fixtures" / "championat_tennis"  # stage 25 merged
 
 DAY = "2026-12-16"  # date the fixtures were captured for
+TENNIS_DAY = "2026-02-01"  # date the season fixture was captured for (AO final weekend)
 
 # leagues the day fixture actually covers (soccer season was off that day)
 # — Ekstraklasa (stage 16v) is in the fixture: championat names it
@@ -231,8 +235,146 @@ async def test_supports_matches_league_targets():
     assert src.supports("hockey/khl")
     assert src.supports("soccer/eng.1")
     assert src.supports("basketball/nba")
+    # stage 25: tennis merged in from championat_tennis
+    assert src.supports("tennis/atp")
+    assert src.supports("tennis/wta")
     assert not src.supports("cricket/intl")
     assert not src.supports("soccer/ger.2")
+    assert not src.supports("tennis/mixed")
+    assert not src.supports("mma/ufc")
+    assert not src.supports("")
+
+
+# ---------------------------------------------------------- stage 25: tennis (championat_tennis merged)
+
+def _tennis_fixture(name: str) -> dict:
+    return json.loads((TENNIS_FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _tennis_handler(request: httpx.Request) -> httpx.Response:
+    if request.url.path == f"/stat/data/{TENNIS_DAY}":
+        return httpx.Response(200, json=_tennis_fixture("day_2026_02_01"),
+                              headers={"content-type": "application/json"})
+    return httpx.Response(404)
+
+
+@pytest.mark.parametrize("section,names,expected", [
+    ("atp", ["Монпелье"], "tennis/atp"),
+    ("wta", ["Абу-Даби"], "tennis/wta"),
+    # grand slams carry both tours; the competition name decides
+    ("grandslam", ["Australian Open (м)"], "tennis/atp"),
+    ("grandslam", ["Australian Open — девушки"], "tennis/wta"),
+    ("grandslam", ["Уимблдон (ж)"], "tennis/wta"),
+    # an unmarked slam defaults to ATP rather than being dropped
+    ("grandslam", ["Australian Open"], "tennis/atp"),
+    # team competitions are not in the catalog
+    ("davis", ["Битва наций"], None),
+])
+def test_tennis_league_classification(section, names, expected):
+    assert _tennis_league_for(section, names) == expected
+
+
+def test_tennis_state_lifecycle():
+    assert _tennis_state({"flags": {"is_played": 1}}) == "post"
+    # cancelled matches carry is_passed -> post, not live
+    assert _tennis_state({"flags": {"is_passed": 1}, "status": {"label": "cans"}}) == "post"
+    assert _tennis_state({"flags": {"live": 1}, "status": {"label": "live"}}) == "live"
+    # a running set clock keeps the match live even if the flag lags
+    assert _tennis_state({"flags": {}, "status": {"label": "live"}}) == "live"
+    assert _tennis_state({"flags": {}, "status": {"label": "fin"}}) == "post"
+    assert _tennis_state({"flags": {}, "status": {"label": "cans"}}) == "post"
+    assert _tennis_state({"flags": {}, "status": {}}) == "pre"
+
+
+def test_tennis_parse_day_maps_atp_and_wta():
+    games = parse_day(_tennis_fixture("day_2026_02_01"))
+    assert games
+    assert {g.league_id for g in games} == {"tennis/atp", "tennis/wta"}
+    for g in games:
+        assert g.id.startswith("championat:tennis:")
+        assert g.home is not None and g.away is not None
+        assert g.home.provider == "championat"
+        assert ":" in g.title  # "{Tournament}: {A} - {B}"
+
+
+def test_tennis_parse_day_grandslam_final_record():
+    """The AO men's final: name-driven WTA/ATP split, set scores, winner."""
+    games = parse_day(_tennis_fixture("day_2026_02_01"))
+    final = next(g for g in games if "1535534" in g.id)
+    assert final.league_id == "tennis/atp"  # «Australian Open (м)»
+    assert final.title == "Australian Open (м): Карлос Алькарас - Новак Джокович"
+    assert final.state == "post"
+    assert final.status_text == "2:6 6:2 6:3 7:5"
+    assert final.home.score == "2 6 6 7" and final.away.score == "6 2 3 5"
+    assert final.home.winner and not final.away.winner
+    assert final.home.provider_id == "4701"
+    assert final.time_valid
+    # 2026-02-01 11:45 MSK (fixed UTC+3)
+    assert final.start_ms == 1769935500000
+
+
+def test_tennis_parse_day_wta_grandslam():
+    games = parse_day(_tennis_fixture("day_2026_02_01"))
+    final = next(g for g in games if "1535560" in g.id)
+    assert final.league_id == "tennis/wta"  # «Australian Open — девушки»
+    assert final.away.winner and not final.home.winner
+
+
+def test_tennis_parse_day_cancelled_match_is_post_without_scores():
+    games = parse_day(_tennis_fixture("day_2026_02_01"))
+    cancelled = next(g for g in games if "1535580" in g.id)
+    assert cancelled.league_id == "tennis/atp"
+    assert cancelled.state == "post"
+    assert cancelled.home.score is None and cancelled.away.score is None
+    assert not cancelled.home.winner and not cancelled.away.winner
+    # no set line -> status_text falls back to the round name
+    assert cancelled.status_text == "1-й круг"
+
+
+def test_tennis_parse_day_offseason_has_no_tennis():
+    """Off-season days simply carry no tennis block (live-checked 22.12.2026)."""
+    assert parse_day(_tennis_fixture("day_offseason")) == []
+    assert parse_day({}) == []
+
+
+async def test_tennis_fetch_flow():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _tennis_handler(request)
+
+    src = _source(httpx.MockTransport(handler))
+    result = await src.fetch(["tennis/atp", "tennis/wta"], TENNIS_DAY)
+    assert result.games
+    assert {g.league_id for g in result.games} == {"tennis/atp", "tennis/wta"}
+    assert not result.warnings
+    # SSO cookie and browser UA must travel with the request
+    assert seen[0].headers.get("cookie") == "unity_pause_sso=1"
+    assert "User-Agent" in seen[0].headers
+
+
+async def test_tennis_fetch_unsupported_league_without_calling():
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return _tennis_handler(request)
+
+    src = _source(httpx.MockTransport(handler))
+    result = await src.fetch(["mma/ufc"], TENNIS_DAY)
+    assert result.games == []
+    assert calls == []  # nothing was fetched for a league we do not serve
+
+
+async def test_tennis_fetch_http_error_degrades_to_warning():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    src = _source(httpx.MockTransport(handler))
+    result = await src.fetch(["tennis/atp", "tennis/wta"], TENNIS_DAY)
+    assert result.games == []
+    assert result.warnings
 
 
 # ------------------------------------------------------------------ collector integration

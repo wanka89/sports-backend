@@ -43,22 +43,23 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     # sports.ru / MatchTV carry no volleyball at all, so there is no backup —
     # when scorelive is off or blocked the league simply goes unfetched.
     "volleyball/rus.1": ("scorelive",),
-    # stage 23: espnmma's day scoreboard is the only clean UFC feed (full fight
-    # card with both fighters inline); espn's mma/ufc entry is superseded —
-    # like volleyball there is no backup, when espnmma is off or blocked the
-    # league simply goes unfetched.
-    "mma/ufc": ("espnmma",),
+    # stage 25: espnmma merged back into espn — its day scoreboard is the
+    # only clean UFC feed (full fight card with both fighters inline); espn
+    # owns the league again with no backup, so when it is off or blocked the
+    # league simply goes unfetched (stage 23 had it alone on espnmma).
+    "mma/ufc": ("espn",),
     # stage 23: F1 gets its own open-data source — Jolpica (the Ergast
     # successor) serves the full season calendar with real UTC start times;
     # ESPN's racing stub (title only, no schedule granularity) is dropped.
     # Like volleyball there is no fallback: when Jolpica is off or blocked
     # the league simply goes unfetched for that pass.
     "racing/f1": ("jolpica",),
-    # stage 23: championat's tennis day feed carries the ATP/WTA schedule and
-    # results (the /tennis/ landing page itself renders no match list); espn
-    # backs it up so tennis keeps coverage while championat_tennis is off
-    "tennis/atp": ("championat_tennis", "espn"),
-    "tennis/wta": ("championat_tennis", "espn"),
+    # stage 25: championat_tennis merged into championat — the same day feed
+    # carries the ATP/WTA schedule and results (the /tennis/ landing page
+    # itself renders no match list); espn backs it up so tennis keeps
+    # coverage while championat is off or blocked.
+    "tennis/atp": ("championat", "espn"),
+    "tennis/wta": ("championat", "espn"),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own

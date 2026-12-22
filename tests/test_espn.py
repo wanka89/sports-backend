@@ -24,21 +24,30 @@ from app.core.sources.espn import (
 from app.db import get_session
 
 FIXTURES = Path(__file__).parent / "fixtures" / "espn"
+MMA_FIXTURES = Path(__file__).parent / "fixtures" / "espn_mma"  # stage 25: espnmma merged in
 
 DAY = "2026-12-16"  # date the NHL scoreboard fixture was captured for
+MMA_DAY = "2027-01-16"  # date the UFC fight-card fixture was captured for
 
 # every league ESPN serves: the uncovered set plus the championat fallback
 # set (stage 10) — kept in sync with the source, not restated here.
-# Stage 23 routes mma/ufc *games* to the espnmma provider (assignment
-# override); ESPN keeps serving its standings table (no standings override).
+# Stage 25 merged espnmma back in: UFC fight cards are espn games again;
+# only F1 races go elsewhere (Jolpica, stage 23).
 SERVED = set(LEAGUE_TARGETS)
-#: leagues the collector actually hands ESPN for games in this stage —
-#: stage 23 moved UFC games to espnmma and F1 to Jolpica
-GAME_SERVED = SERVED - {"mma/ufc", "racing/f1"}
+#: leagues the collector actually hands ESPN for games in this stage
+GAME_SERVED = SERVED - {"racing/f1"}
 
 
 def _fixture(name: str):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def _mma_fixture(name: str):
+    return json.loads((MMA_FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def _ms(iso: str) -> int:
+    return int(dt.datetime.fromisoformat(iso).timestamp() * 1000)  # py3.11+ "Z"
 
 
 def _source(transport: httpx.MockTransport) -> EspnSource:
@@ -56,6 +65,12 @@ def _handler(request: httpx.Request) -> httpx.Response:
     league, and the collector test must not collapse leagues onto one id.
     """
     path = request.url.path
+    if "/scoreboard" in path and "/sports/mma/" in path:
+        # stage 25: the mma scoreboard serves fight cards — the NHL fixture's
+        # competitors are teams (no ``athlete`` entries), so this path needs
+        # its own fixture to be anything but empty
+        return httpx.Response(200, json=_mma_fixture("scoreboard_upcoming.json"),
+                              headers={"content-type": "application/json"})
     if "/scoreboard" in path:
         payload = json.loads(json.dumps(_fixture("scoreboard_nhl.json")))
         tag = path.rstrip("/").split("/")[-2]  # league slug segment
@@ -423,32 +438,103 @@ def test_localisation_passes_unknown_names_through():
     assert conference_ru(None) is None
 
 
-def test_parse_scoreboard_mma_fight_card_athletes():
-    """Stage 16v: UFC competitors carry fighters, not teams."""
-    payload = {"events": [{
-        "id": "600062421",
-        "date": "2027-01-16T22:00:00Z",
-        "status": {"type": {"state": "pre"}},
-        "competitions": [{
-            "competitors": [
-                {"order": 1, "winner": True,
-                 "athlete": {"displayName": "Karolina Kowalkiewicz"}},
-                {"order": 2, "winner": False,
-                 "athlete": {"displayName": "Sam Hughes"}},
-            ],
-        }],
-    }]}
+# --------------------------------------------- stage 25: mma fight cards (espnmma merged)
+
+
+def test_parse_scoreboard_mma_upcoming_full_card():
+    """The mma scoreboard is the whole day's fight card: every bout in
+    ``competitions[]``, not one game per event (stage 25, merged from
+    espnmma — 13 bouts here)."""
+    payload = _mma_fixture("scoreboard_upcoming.json")
     games = parse_scoreboard(payload, "mma/ufc")
-    assert len(games) == 1
-    g = games[0]
-    assert g.id.startswith("espn:mma:")
-    # no homeAway flags: list order decides — first competitor is home
-    assert g.home.name == "Karolina Kowalkiewicz" and g.away.name == "Sam Hughes"
-    assert g.title == "Karolina Kowalkiewicz — Sam Hughes"
-    assert g.home.winner and not g.away.winner
-    assert g.home.logo_url is None  # fighters have no artwork
-    assert g.home.provider_id is None  # ...and no stable ESPN id
-    assert g.state == "pre"
+    assert len(games) == 13  # the whole card, not just the main bout
+    # every bout keeps its own fight time (the card spans clock times)
+    starts = {c["id"]: _ms(c["date"]) for c in payload["events"][0]["competitions"]}
+    for g in games:
+        assert g.id.startswith("espn:mma:600062421:")
+        assert g.league_id == "mma/ufc" and g.source == "espn"
+        assert g.state == "pre"
+        assert g.start_ms == starts[g.id.split(":")[-1]]
+        assert g.end_ms is None
+        assert g.time_valid
+        # scheduled bouts have no winner yet
+        assert not g.home.winner and not g.away.winner
+        # both sides are fighters with provider ids and short names
+        for side in (g.home, g.away):
+            assert side.provider == "espn"
+            assert side.provider_id
+            assert side.name
+            assert side.short_name
+        # title carries the event name and both fighters; status_text the weight class
+        assert g.title.startswith("UFC Fight Night: Rodriguez vs. Garcia: ")
+        assert " vs " in g.title
+        assert g.status_text  # e.g. "W Strawweight"
+
+
+def test_parse_scoreboard_mma_sides_placed_by_order():
+    """``order`` 1 is the home side even when ESPN lists order 2 first."""
+    payload = _mma_fixture("scoreboard_upcoming.json")
+    games = {g.id.split(":")[-1]: g for g in parse_scoreboard(payload, "mma/ufc")}
+    game = games["401936041"]
+    by_id = {s.provider_id: s for s in (game.home, game.away)}
+    assert by_id["4348673"] is game.home   # Sam Hughes, order 1
+    assert by_id["3102702"] is game.away   # Karolina Kowalkiewicz, order 2
+    assert game.away.name == "Karolina Kowalkiewicz"
+    assert game.home.name == "Sam Hughes"
+
+
+def test_parse_scoreboard_mma_finished_card_has_winners():
+    """The finished card marks winners; fights carry no set/goal scores."""
+    games = parse_scoreboard(_mma_fixture("scoreboard_finished.json"), "mma/ufc")
+    assert len(games) == 14
+    for g in games:
+        assert g.id.startswith("espn:mma:600059339:")
+        assert g.state == "post"
+        assert g.home.score is None and g.away.score is None
+        # exactly one winner per finished bout
+        assert g.home.winner != g.away.winner
+    # known bout: Luciano (order 2) beat Spasić (order 1)
+    game = next(g for g in games if g.id.endswith(":401902577"))
+    assert game.home.winner is False and game.home.name == "Marina Spasić"
+    assert game.away.winner is True and game.away.name == "Stephanie Luciano"
+    assert game.title == "UFC Fight Night: Medić vs. Rodriguez: " \
+                         "Marina Spasić vs Stephanie Luciano"
+
+
+def test_parse_scoreboard_mma_empty_day():
+    assert parse_scoreboard(_mma_fixture("scoreboard_empty.json"), "mma/ufc") == []
+    assert parse_scoreboard({}, "mma/ufc") == []
+
+
+def test_parse_scoreboard_mma_skips_unusable_bouts():
+    """No ids, no dates or nameless fighters -> the bout is skipped."""
+    def bout(cid, date, comps):
+        return {"id": cid, "date": date, "competitors": comps}
+
+    fighter = {"id": "1", "order": 1, "athlete": {"displayName": "A"}}
+    payload = {"events": [{"id": "e1", "name": "X", "competitions": [
+        bout("c1", "2027-01-16T22:00Z", [fighter]),                    # one side only
+        bout("", "2027-01-16T22:00Z", [fighter, dict(fighter, id="2", order=2)]),
+        bout("c3", None, [dict(fighter, id="1"), dict(fighter, id="2", order=2)]),
+        bout("c4", "2027-01-16T22:00Z",
+             [{"order": 1, "athlete": {}}, {"order": 2, "athlete": {}}]),  # no names
+        {"competitions": []},
+    ]}]}
+    # event without an id: its bouts cannot be namespaced either
+    payload["events"].append({"name": "no id", "competitions": [
+        bout("c5", "2027-01-16T22:00Z", [dict(fighter, id="1"),
+                                         dict(fighter, id="2", order=2)])]})
+    assert parse_scoreboard(payload, "mma/ufc") == []
+
+
+def test_parse_scoreboard_mma_dedupes_repeated_competition():
+    """The same competition listed twice under one event yields one game."""
+    bout = {"id": "c1", "date": "2027-01-16T22:00Z", "competitors": [
+        {"id": "1", "order": 1, "athlete": {"displayName": "A"}},
+        {"id": "2", "order": 2, "athlete": {"displayName": "B"}},
+    ]}
+    payload = {"events": [{"id": "e1", "name": "X", "competitions": [bout, bout]}]}
+    assert len(parse_scoreboard(payload, "mma/ufc")) == 1
 
 
 def test_parse_scoreboard_racing_race_has_no_sides():
@@ -547,6 +633,47 @@ async def test_fetch_standings_is_none_for_unsupported():
     assert await src.fetch_standings("soccer/rus.1") is None
 
 
+async def test_fetch_standings_mma_is_none():
+    """Stage 25: UFC has no standings table — the guard must not hit the network."""
+    def never(request):
+        raise AssertionError("must not call the network")
+
+    src = _source(httpx.MockTransport(never))
+    assert await src.fetch_standings("mma/ufc") is None
+
+
+async def test_fetch_mma_uses_the_ufc_scoreboard():
+    """Stage 25: one request per day serves the whole fight card."""
+    seen: list[str] = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json=_mma_fixture("scoreboard_upcoming.json"),
+                              headers={"content-type": "application/json"})
+
+    src = _source(httpx.MockTransport(handler))
+    result = await src.fetch(["mma/ufc"], MMA_DAY)
+    assert len(seen) == 1
+    assert "/apis/site/v2/sports/mma/ufc/scoreboard" in seen[0]
+    assert "dates=20270116" in seen[0]
+    assert len(result.games) == 13
+    assert result.warnings == []
+
+
+async def test_fetch_bad_day_warns_without_requesting():
+    seen: list[str] = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return _handler(request)
+
+    src = _source(httpx.MockTransport(handler))
+    result = await src.fetch(["mma/ufc", "soccer/sco.1"], "16-01-2027")
+    assert seen == []
+    assert len(result.warnings) == 1
+    assert "bad day" in result.warnings[0]
+
+
 async def test_fetch_standings_tennis_uses_rankings_endpoint():
     """Stage 24: tennis standings come from the rankings endpoint, not /standings."""
     seen: list[str] = []
@@ -582,6 +709,9 @@ def test_supports_covers_fallback_set_too():
     assert src.supports("soccer/usa.1")
     assert src.supports("hockey/nhl")
     assert src.supports("basketball/nba")
+    # stage 25: UFC fight cards are espn games again — but only UFC
+    assert src.supports("mma/ufc")
+    assert not src.supports("mma/bellator")
     # still out of scope: Russian leagues nobody-but-championat/matchtv names
     assert not src.supports("soccer/rus.1")
     assert not src.supports("hockey/khl")
@@ -620,12 +750,15 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
     # other sport the soccer one — mirror that split in the expectation
     hockeyish = [lid for lid in SERVED if lid.split("/")[0] in ("hockey", "baseball")]
     # stage 23: F1 standings moved to Jolpica, so this espn-only pool no
-    # longer serves racing/f1 even though espn still supports it (it keeps
-    # the mma/ufc standings table)
+    # longer serves racing/f1 even though espn still supports it. Stage 25:
+    # UFC fights are espn games again, but the league has no standings table.
     espn_owned = SERVED - {"racing/f1"}
-    assert summary["games_written"] == len(GAME_SERVED) * n_games  # fixture day per league
+    mma_games = len(parse_scoreboard(_mma_fixture("scoreboard_upcoming.json"), "mma/ufc"))
+    assert summary["games_written"] == (
+        (len(GAME_SERVED) - 1) * n_games + mma_games  # fixture day per league + UFC card
+    )
     assert summary["standings_written"] == (
-        (len(espn_owned - tennis) - len(hockeyish)) * soccer_rows
+        (len(espn_owned - tennis - {"mma/ufc"}) - len(hockeyish)) * soccer_rows
         + len(hockeyish) * hockey_rows
         + len(tennis) * ranking_rows
     )
@@ -633,7 +766,7 @@ async def test_collect_writes_espn_games_and_standings(tmp_path, monkeypatch):
 
     session = get_session()
     games = session.query(models.Game).count()
-    assert games == len(GAME_SERVED) * n_games
+    assert games == (len(GAME_SERVED) - 1) * n_games + mma_games
     state = session.get(models.SourceState, "espn")
     assert state.last_error is None and state.last_ok_ms > 0
     session.close()

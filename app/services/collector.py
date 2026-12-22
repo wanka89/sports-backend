@@ -26,9 +26,7 @@ from app.core.leagues import CATALOG
 from app.core.sources import (
     assignment,
     championat,
-    championat_tennis,
     espn,
-    espn_mma,
     jolpica,
     matchtv,
     premierleague,
@@ -48,17 +46,13 @@ _SOURCE_POOL: dict[str, type] = {
     "sportsru": sportsru.SportsRuSource,
     "championat": championat.ChampionatSource,
     "matchtv": matchtv.MatchtvSource,
-    "espn": espn.EspnSource,
-    # stage 23: UFC fight cards — the day's scoreboard carries the whole card
-    # (both fighters, weights, winners) in one request
-    "espnmma": espn_mma.EspnMmaSource,
+    "espn": espn.EspnSource,  # incl. UFC fight cards (stage 25 merged espnmma)
     "premierleague": premierleague.PremierleagueSource,
     # ЖХЛ standings (games stay with MatchTV) and the volleyball day feed
     "scorehockey": scorehockey.ScorehockeySource,
     "scorelive": scorelive.ScoreliveSource,
     # F1 calendar + drivers' championship (stage 23)
     "jolpica": jolpica.JolpicaSource,
-    "championat_tennis": championat_tennis.ChampionatTennisSource,
 }
 
 
