@@ -54,6 +54,11 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     # Like volleyball there is no fallback: when Jolpica is off or blocked
     # the league simply goes unfetched for that pass.
     "racing/f1": ("jolpica",),
+    # stage 23: championat's tennis day feed carries the ATP/WTA schedule and
+    # results (the /tennis/ landing page itself renders no match list); espn
+    # backs it up so tennis keeps coverage while championat_tennis is off
+    "tennis/atp": ("championat_tennis", "espn"),
+    "tennis/wta": ("championat_tennis", "espn"),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own

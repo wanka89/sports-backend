@@ -104,8 +104,10 @@ BUILTIN: list[League] = [
     # stage 23: espnmma serves real two-sided fights, so no event flag here
     League("mma/ufc", "UFC", "UFC", "mma", "Fighting", None, home_first=False,
            source_hint="espnmma"),
-    League("tennis/atp", "ATP", "ATP", "tennis", "Tennis", None, home_first=False, event=True),
-    League("tennis/wta", "WTA", "WTA", "tennis", "Tennis", None, home_first=False, event=True),
+    League("tennis/atp", "ATP", "ATP", "tennis", "Tennis", None, home_first=False,
+           event=True, source_hint="championat_tennis"),
+    League("tennis/wta", "WTA", "WTA", "tennis", "Tennis", None, home_first=False,
+           event=True, source_hint="championat_tennis"),
 ]
 
 

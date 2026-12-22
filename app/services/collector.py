@@ -26,6 +26,7 @@ from app.core.leagues import CATALOG
 from app.core.sources import (
     assignment,
     championat,
+    championat_tennis,
     espn,
     espn_mma,
     jolpica,
@@ -57,6 +58,7 @@ _SOURCE_POOL: dict[str, type] = {
     "scorelive": scorelive.ScoreliveSource,
     # F1 calendar + drivers' championship (stage 23)
     "jolpica": jolpica.JolpicaSource,
+    "championat_tennis": championat_tennis.ChampionatTennisSource,
 }
 
 

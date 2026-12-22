@@ -154,7 +154,8 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
                                      "espnmma": True,
                                      "premierleague": True,
                                      "scorehockey": True, "scorelive": True,
-                                     "jolpica": True}
+                                 "jolpica": True,
+                                 "championat_tennis": True}
         assert data["retention_days"] == 14
         assert data["env"]["live_poll_seconds"] == 60
 
