@@ -152,7 +152,8 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
         assert data["providers"] == {"sportsru": True, "championat": True,
                                      "matchtv": True, "espn": True,
                                      "premierleague": True,
-                                     "scorehockey": True, "scorelive": True}
+                                     "scorehockey": True, "scorelive": True,
+                                     "championat_tennis": True}
         assert data["retention_days"] == 14
         assert data["env"]["live_poll_seconds"] == 60
 

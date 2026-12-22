@@ -101,8 +101,8 @@ BUILTIN: list[League] = [
     # -- Motorsport / fighting / tennis (event leagues, no teams) --
     League("racing/f1", "Формула-1", "Formula 1", "racing", "Motorsport", None, home_first=False, event=True),
     League("mma/ufc", "UFC", "UFC", "mma", "Fighting", None, home_first=False, event=True),
-    League("tennis/atp", "ATP", "ATP", "tennis", "Tennis", None, home_first=False, event=True),
-    League("tennis/wta", "WTA", "WTA", "tennis", "Tennis", None, home_first=False, event=True),
+    League("tennis/atp", "ATP", "ATP", "tennis", "Tennis", None, home_first=False, event=True, source_hint="championat_tennis"),
+    League("tennis/wta", "WTA", "WTA", "tennis", "Tennis", None, home_first=False, event=True, source_hint="championat_tennis"),
 ]
 
 

@@ -26,6 +26,7 @@ from app.core.leagues import CATALOG
 from app.core.sources import (
     assignment,
     championat,
+    championat_tennis,
     espn,
     matchtv,
     premierleague,
@@ -50,6 +51,7 @@ _SOURCE_POOL: dict[str, type] = {
     # ЖХЛ standings (games stay with MatchTV) and the volleyball day feed
     "scorehockey": scorehockey.ScorehockeySource,
     "scorelive": scorelive.ScoreliveSource,
+    "championat_tennis": championat_tennis.ChampionatTennisSource,
 }
 
 

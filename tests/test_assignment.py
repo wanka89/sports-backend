@@ -27,6 +27,7 @@ def _real_sources() -> dict[str, FakeSource]:
     """Fakes mirroring the real providers' coverage tables."""
     from app.core.sources import (
         championat,
+        championat_tennis,
         espn,
         matchtv,
         premierleague,
@@ -43,6 +44,7 @@ def _real_sources() -> dict[str, FakeSource]:
         "premierleague": FakeSource("premierleague", set(premierleague.LEAGUE_TARGETS)),
         "scorehockey": FakeSource("scorehockey", set(scorehockey.LEAGUE_TARGETS)),
         "scorelive": FakeSource("scorelive", set(scorelive.LEAGUE_TARGETS)),
+        "championat_tennis": FakeSource("championat_tennis", set(championat_tennis.LEAGUES)),
     }
 
 
@@ -83,9 +85,14 @@ def test_healthy_all_providers_assignment():
     # espn owns the leagues nobody else covers
     assert "soccer/sco.1" in games["espn"]
     assert "baseball/mlb" in games["espn"]
-    # stage 16v: the event-style set ESPN serves alone (NFL, tennis, UFC, F1)
-    for lid in ("football/nfl", "tennis/atp", "tennis/wta", "mma/ufc", "racing/f1"):
+    # stage 16v: the event-style set ESPN serves alone (NFL, UFC, F1)
+    for lid in ("football/nfl", "mma/ufc", "racing/f1"):
         assert lid in games["espn"]
+
+    # stage 23: championat_tennis owns the ATP/WTA games (espn no longer does)
+    for lid in ("tennis/atp", "tennis/wta"):
+        assert lid in games["championat_tennis"]
+        assert lid not in games.get("espn", [])
 
     # stage 18a: premierleague owns the FA Cup games; ESPN backs it up
     assert "soccer/eng.fa" in games["premierleague"]
@@ -202,3 +209,21 @@ def test_override_leads_actually_support_their_league():
         assert lid in CATALOG.ids()
         assert chain[0] in sources
         assert sources[chain[0]].supports(lid)
+
+
+def test_tennis_leagues_assigned_to_championat_tennis():
+    """Stage 23: championat's tennis day feed owns the ATP/WTA games."""
+    assert assignment.GAMES_OVERRIDES["tennis/atp"] == ("championat_tennis", "espn")
+    assert assignment.GAMES_OVERRIDES["tennis/wta"] == ("championat_tennis", "espn")
+    sources = _real_sources()
+    games = assignment.assign_games(sources, CATALOG.ids())
+    assert "tennis/atp" in games["championat_tennis"]
+    assert "tennis/wta" in games["championat_tennis"]
+    # ESPN is only the backup while championat_tennis is healthy
+    assert "tennis/atp" not in games.get("espn", [])
+    assert "tennis/wta" not in games.get("espn", [])
+    # ...but it must keep serving tennis when championat_tennis is unavailable
+    games = assignment.assign_games(sources, CATALOG.ids(),
+                                    frozenset({"championat_tennis"}))
+    assert "tennis/atp" in games.get("espn", [])
+    assert "tennis/wta" in games.get("espn", [])

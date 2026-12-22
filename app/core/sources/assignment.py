@@ -43,6 +43,11 @@ GAMES_OVERRIDES: dict[str, tuple[str, ...]] = {
     # sports.ru / MatchTV carry no volleyball at all, so there is no backup —
     # when scorelive is off or blocked the league simply goes unfetched.
     "volleyball/rus.1": ("scorelive",),
+    # stage 23: championat's tennis day feed carries the ATP/WTA schedule and
+    # results (the /tennis/ landing page itself renders no match list); espn
+    # backs it up so tennis keeps coverage while championat_tennis is off
+    "tennis/atp": ("championat_tennis", "espn"),
+    "tennis/wta": ("championat_tennis", "espn"),
 }
 
 #: Standings: MatchTV serves no tables at all, so championat/sports.ru own
