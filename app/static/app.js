@@ -216,6 +216,8 @@ const state = {
   collectDay: null,
   collectStandings: true,
   tablesLeague: null,   // last selected league in the tables view
+  transfersLeague: "all", // transfers view: "all" = every league (global feed)
+  transfersType: "all",   // transfers view: "all" = every move type
 };
 
 // ---------------------------------------------------------------- shared date picker
@@ -383,6 +385,7 @@ const viewMeta = () => ({
   collect:  [t("Сбор данных"), t("Запуск коллекции вручную и состояние провайдеров")],
   games:    [t("Календарь игр"), t("Выберите день в календаре — игры сгруппированы по видам спорта, live и ближайшие сверху")],
   tables:   [t("Таблицы"), t("Турнирные таблицы сезонов")],
+  transfers: [t("Трансферы"), t("Лента футбольных трансферов sports.ru: переходы, аренды, свободные агенты — новые сверху")],
   settings: [t("Настройки"), t("Что именно собирает бэкенд — и темп опроса источников")],
   api:      ["API", t("Как фронтенду подключаться к данным: эндпоинты, примеры, сценарии")],
 });
@@ -727,6 +730,7 @@ async function renderCollect() {
             <div class="stat"><span class="stat-value">${num(s.games_written)}</span><span class="stat-label">${countLabel("savedGames", s.games_written)}</span></div>
             <div class="stat"><span class="stat-value">${num(s.games_supplemented)}</span><span class="stat-label">${t("дополнено")}</span></div>
             <div class="stat"><span class="stat-value">${num(s.standings_written)}</span><span class="stat-label">${countLabel("standingRows", s.standings_written)}</span></div>
+            <div class="stat"><span class="stat-value">${num(s.transfers_written ?? 0)}</span><span class="stat-label">${countLabel("transfers", s.transfers_written ?? 0)}</span></div>
             <div class="stat${s.warnings.length ? " is-bad" : ""}"><span class="stat-value">${num(s.warnings.length)}</span><span class="stat-label">${countLabel("warnings", s.warnings.length)}</span></div>
           </div>
           <div class="result-leagues">${t("лиг:")} ${esc(s.leagues.join(", ")) || "—"}</div>
@@ -1002,6 +1006,120 @@ async function renderTables(pick = {}) {
   await reload();
 }
 
+// ---------------------------------------------------------------- views: transfers
+
+// stage 32: football transfers feed (sports.ru). Rows are news-style: the
+// provider writes club and player names as-is, and the global stream carries
+// no league — league_id stays null for those rows.
+const TRANSFER_TYPES = ["TRANSFER", "LOAN", "FREE_TRANSFER", "BACK_FROM_LOAN", "FREE_AGENT", "TRIAL"];
+const transferTypeLabel = (type) => {
+  const labels = {
+    TRANSFER: t("Переход"),
+    LOAN: t("Аренда"),
+    FREE_TRANSFER: t("Свободный трансфер"),
+    BACK_FROM_LOAN: t("Возврат с аренды"),
+    FREE_AGENT: t("Свободный агент"),
+    TRIAL: t("Просмотр"),
+  };
+  return labels[type] ?? type;
+};
+
+// Pill tone per move kind: a paid move is the accent, free moves read green,
+// the loan machinery stays quiet.
+const TRANSFER_TONES = { TRANSFER: "accent", FREE_TRANSFER: "ok", FREE_AGENT: "ok", TRIAL: "ok" };
+const transferTone = (type) => TRANSFER_TONES[type] ?? "mute";
+
+// 700000/EUR -> "€700 тыс", 25000000/EUR -> "€25 млн". Unknown currencies
+// fall back to the ISO code as a prefix.
+function fmtTransferValue(amount, currency) {
+  if (amount == null) return "";
+  const sym = { EUR: "€", USD: "$", GBP: "£" }[currency] ?? (currency ? `${currency} ` : "");
+  const n = new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 });
+  if (amount >= 1_000_000) return `${sym}${n.format(amount / 1_000_000)} ${t("млн")}`;
+  if (amount >= 1_000) return `${sym}${n.format(amount / 1_000)} ${t("тыс")}`;
+  return sym + n.format(amount);
+}
+
+// Transfers span years, so the year only shows up when it is not the current
+// one — otherwise every row would repeat it.
+const fmtTransferDay = (ms) => {
+  const d = new Date(ms);
+  const opts = { day: "2-digit", month: "short" };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+  return d.toLocaleDateString(locale(), opts);
+};
+
+function transferRow(r) {
+  const move = r.team_from_name || r.team_to_name
+    ? `${r.team_from_name ? `<span>${esc(r.team_from_name)}</span>` : ""}` +
+      `${r.team_from_name && r.team_to_name ? `<span class="tr-arrow">→</span>` : ""}` +
+      `${r.team_to_name ? `<span>${esc(r.team_to_name)}</span>` : ""}`
+    : "—";
+  const league = r.league_id
+    ? `<span class="pill pill-mute">${esc(state.leagues?.find((l) => l.id === r.league_id)?.name ?? r.league_id)}</span>`
+    : "";
+  const value = r.value_amount != null
+    ? `<span class="tr-value">${esc(fmtTransferValue(r.value_amount, r.value_currency))}</span>`
+    : "";
+  return `<div class="transfer-row">
+    <span class="pill tr-type tt-${transferTone(r.type)}">${esc(transferTypeLabel(r.type))}</span>
+    <div class="tr-main">
+      <div class="tr-player">${esc(r.player_name || "—")}${r.age ? `<span class="tr-age">${r.age}</span>` : ""}</div>
+      <div class="tr-move">${move}</div>
+    </div>
+    <span class="tr-meta">${esc(fmtTransferDay(r.date_ms))}</span>
+    ${league}${value}
+  </div>`;
+}
+
+async function renderTransfers() {
+  await ensureLeagues();
+  const leagueSel =
+    `<option value="all"${state.transfersLeague === "all" ? " selected" : ""}>${t("Все лиги")}</option>` +
+    leagueOptions(state.transfersLeague === "all" ? null : state.transfersLeague);
+  const typeSel =
+    `<option value="all"${state.transfersType === "all" ? " selected" : ""}>${t("Все типы")}</option>` +
+    TRANSFER_TYPES.map((tk) =>
+      `<option value="${tk}"${state.transfersType === tk ? " selected" : ""}>${esc(transferTypeLabel(tk))}</option>`
+    ).join("");
+
+  $("#view").innerHTML = `
+    <div class="toolbar card card-tight">
+      <div class="field"><label>${t("Лига")}</label><select class="select" id="transfers-league">${leagueSel}</select></div>
+      <div class="field"><label>${t("Тип")}</label><select class="select" id="transfers-type">${typeSel}</select></div>
+      <span class="pill pill-mute" id="transfers-count">${t("загрузка…")}</span>
+    </div>
+    <div id="transfers-result">${skeleton(6)}</div>`;
+
+  let loadId = 0;
+  const reload = async () => {
+    const requestId = ++loadId;
+    const signal = viewRequest.signal;
+    const league = $("#transfers-league").value;
+    const type = $("#transfers-type").value;
+    state.transfersLeague = league;
+    state.transfersType = type;
+    const qs = ["limit=200"];
+    if (league !== "all") qs.push(`league_id=${encodeURIComponent(league)}`);
+    if (type !== "all") qs.push(`type=${encodeURIComponent(type)}`);
+    const rows = await api(`/transfers?${qs.join("&")}`).catch(() => null);
+    if (signal.aborted || requestId !== loadId) return;
+    if (rows == null) {
+      $("#transfers-count").textContent = t("нет данных");
+      $("#transfers-result").innerHTML = empty(t("Ошибка загрузки"), t("API не ответил — попробуйте обновить."), "search");
+      return;
+    }
+    $("#transfers-count").textContent = fmtCount("transfers", rows.length);
+    $("#transfers-result").innerHTML = rows.length
+      ? `<div class="card card-gap transfers-feed">${rows.map(transferRow).join("")}</div>`
+      : empty(t("Трансферов пока нет"), t("Запустите сбор с включёнными трансферами — лента обновится автоматически."), "list");
+  };
+
+  $("#transfers-league").addEventListener("change", reload);
+  $("#transfers-type").addEventListener("change", reload);
+  await reload();
+}
+
 // ---------------------------------------------------------------- views: settings
 
 const scopeConfig = () => [
@@ -1019,6 +1137,11 @@ const scopeConfig = () => [
     key: "collect_clubs",
     title: t("Каталог клубов"),
     desc: t("Отдельные карточки клубов с эмблемами — помимо клубов, которые встречаются в матчах и таблицах."),
+  },
+  {
+    key: "collect_transfers",
+    title: t("Трансферы"),
+    desc: t("Лента трансферов sports.ru: переходы, аренды, свободные агенты. Глобальная лента + лиги каталога."),
   },
   {
     key: "frontend_only",
@@ -1233,25 +1356,40 @@ const endpoints = () => [
     example: { id: "championat:hockey:4242", league_id: "hockey/khl", state: "post", home: { name: t("ЦСКА"), score: "5" }, away: { name: t("Ак Барс"), score: "3" } },
   },
   {
+    method: "GET", path: "/transfers",
+    desc: t("Лента футбольных трансферов sports.ru — новые сверху. Имена клубов и игроков приходят как у источника и не локализируются."),
+    params: [
+      { name: "league_id", desc: t("id лиги из /leagues; пусто = все лиги") },
+      { name: "type", desc: t("тип перехода; пусто = все типы") },
+      { name: "limit", desc: t("сколько вернуть, по умолчанию 100, максимум 500") },
+    ],
+    example: [{
+      id: "sportsru:football:222613691", type: "TRANSFER", date_ms: 1766275200000,
+      player_name: "David Nunes", age: 22,
+      team_from_name: "Granada CF B", team_to_name: "Académico de Viseu",
+      value_amount: 700000, value_currency: "EUR", league_id: null,
+    }],
+  },
+  {
     method: "POST", path: "/admin/collect",
     desc: t("Ручной запуск сбора. Провайдеры дёргаются только отсюда и от планировщика."),
     params: [
       { name: "day", desc: t("необязательно YYYY-MM-DD; пусто = сегодня") },
       { name: "standings", desc: t("необязательно true/false; пусто = следовать настройке «Турнирные таблицы»") },
     ],
-    example: { day: "2026-12-16", leagues: ["hockey/khl", "soccer/rus.1"], games_written: 26, games_supplemented: 0, standings_written: 536, warnings: [] },
+    example: { day: "2026-12-16", leagues: ["hockey/khl", "soccer/rus.1"], games_written: 26, games_supplemented: 0, standings_written: 536, transfers_written: 41, warnings: [] },
   },
   {
     method: "GET", path: "/admin/status",
     desc: t("Снимок для дашборда: счётчики БД, состояние провайдеров, настройки."),
     params: [],
-    example: { status: "ok", db_ok: true, games: 47, clubs: 517, standings_rows: 298, providers: ["…"], settings: { live_poll_seconds: 60 } },
+    example: { status: "ok", db_ok: true, games: 47, clubs: 517, standings_rows: 298, transfers: 2134, providers: ["…"], settings: { live_poll_seconds: 60 } },
   },
   {
     method: "GET", path: "/admin/settings",
     desc: t("Runtime-настройки: объём сбора, вкл/выкл источников, окно хранения истории + read-only сводка из .env."),
     params: [],
-    example: { scope: { collect_games: true, collect_standings: true, collect_clubs: true, frontend_only: false }, providers: { sportsru: true, espn: true }, retention_days: 14, defaults: { "…": true }, env: { "…": "…" } },
+    example: { scope: { collect_games: true, collect_standings: true, collect_clubs: true, collect_transfers: true, frontend_only: false }, providers: { sportsru: true, espn: true }, retention_days: 14, defaults: { "…": true }, env: { "…": "…" } },
   },
   {
     method: "PUT", path: "/admin/settings",
@@ -1330,6 +1468,7 @@ const RENDERERS = {
   collect: renderCollect,
   games: renderGames,
   tables: renderTables,
+  transfers: renderTransfers,
   settings: renderSettings,
   api: renderApi,
 };

@@ -71,12 +71,13 @@ def status() -> StatusOut:
             session.execute(models.Game.__table__.select().limit(1))
         except Exception:  # noqa: BLE001 - broken db shows as db_ok=False
             db_ok = False
-            games = clubs = standings_rows = 0
+            games = clubs = standings_rows = transfers = 0
             states: list[models.SourceState] = []
         else:
             games = session.scalar(func.count(models.Game.id)) or 0
             clubs = session.scalar(func.count(models.Club.id)) or 0
             standings_rows = session.scalar(func.count(models.Standing.id)) or 0
+            transfers = session.scalar(func.count(models.Transfer.id)) or 0
             states = session.query(models.SourceState).all()
     finally:
         session.close()
@@ -107,6 +108,7 @@ def status() -> StatusOut:
         games=games,
         clubs=clubs,
         standings_rows=standings_rows,
+        transfers=transfers,
         providers=providers,
         settings=_settings_out(settings),
     )

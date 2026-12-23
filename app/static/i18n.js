@@ -123,6 +123,26 @@ const UI_EN = {
   "Таблица пуста": "No standings yet",
   "Для «": "For “",
   "» ещё не собрано ни одной строки — запустите сбор с включёнными таблицами.": "”, no rows have been collected yet. Run collection with standings enabled.",
+  "Трансферы": "Transfers",
+  "Лента футбольных трансферов sports.ru: переходы, аренды, свободные агенты — новые сверху": "sports.ru football transfers feed: moves, loans, free agents — newest first",
+  "Тип": "Type",
+  "Все типы": "All types",
+  "загрузка…": "Loading…",
+  "Переход": "Transfer",
+  "Аренда": "Loan",
+  "Свободный трансфер": "Free transfer",
+  "Возврат с аренды": "Return from loan",
+  "Свободный агент": "Free agent",
+  "Просмотр": "Trial",
+  "млн": "M",
+  "тыс": "K",
+  "Трансферов пока нет": "No transfers yet",
+  "Запустите сбор с включёнными трансферами — лента обновится автоматически.": "Run collection with transfers enabled — the feed updates automatically.",
+  "Лента трансферов sports.ru: переходы, аренды, свободные агенты. Глобальная лента + лиги каталога.": "sports.ru transfers feed: moves, loans, free agents. Global stream plus catalog leagues.",
+  "Лента футбольных трансферов sports.ru — новые сверху. Имена клубов и игроков приходят как у источника и не локализируются.": "sports.ru football transfers feed — newest first. Club and player names come from the source as-is and are not localized.",
+  "id лиги из /leagues; пусто = все лиги": "League id from /leagues; empty = every league",
+  "тип перехода; пусто = все типы": "Transfer type; empty = every type",
+  "сколько вернуть, по умолчанию 100, максимум 500": "Number to return; default 100, maximum 500",
   "Игры и календарь": "Games and fixtures",
   "Матчи всех лиг за день: расписание, live-счёт идущих, итоговые результаты.": "Daily games across all leagues: fixtures, live scores and final results.",
   "Турнирные таблицы": "League standings",
@@ -290,6 +310,18 @@ const UI_COUNTS = {
     "en": {
       "one": "standings row",
       "other": "standings rows"
+    }
+  },
+  "transfers": {
+    "ru": {
+      "one": "трансфер",
+      "few": "трансфера",
+      "many": "трансферов",
+      "other": "трансфера"
+    },
+    "en": {
+      "one": "transfer",
+      "other": "transfers"
     }
   },
   "catalogLeagues": {

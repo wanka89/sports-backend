@@ -11,6 +11,8 @@ and period breakdowns. Two data paths matter to us:
 * ``statQueries.<sport>.tournament(id: slug).currentSeason`` — per-league data
   for football: ``teaser`` (last/current/next match lists) for calendars and
   ``stages[].teamStanding.total`` / ``ranking[].teamStandings`` for tables.
+* ``statQueries.football.transfers`` — the football transfers feed (stage 32):
+  a global stream plus per-league filters keyed by the same URL slugs.
 
 All parsing here is pure functions over the JSON payload; network access is
 thin, so tests run offline from saved fixtures and the schedulers can retry
@@ -33,6 +35,7 @@ from app.core.sources.base import (
     SourceResult,
     StandingRow,
     StandingTable,
+    TransferRecord,
 )
 
 ENDPOINT = "https://www.sports.ru/gql/graphql/"
@@ -109,6 +112,17 @@ Q_HOCKEY_STANDINGS = """query standings($tournamentId: ID!) { statQueries { hock
         conference division divisionRank conferenceRank divisionSeed conferenceSeed
         matchesPlayed wins loses points goalsFor goalsAgainst overtimeWins overtimeLosses
         shootoutWins shootoutLosses clinchStatus winPercentage } } } } } } }"""
+
+# stage 32: football transfers — a news-style feed, football only (sports.ru
+# has no hockey transfers; probed 23.12.2026). ``first`` caps at 50, and
+# ``filter.tournamentId`` takes the site's URL slugs — the same keys as
+# SLUG_TO_LEAGUE. Transfer nodes carry no tournament of their own, so a row's
+# league is only known from the filter that fetched it (global rows: None).
+Q_TRANSFER = """query transfers($filter: statTransferFilterInput, $first: Int!, $after: String) { statQueries { football { transfers(filter: $filter, first: $first, after: $after, sort: DATE_DESC) {
+  totalCount
+  edges { node { id type date age player { id name } teamFrom { id name } teamTo { id name } value { amount currency } } }
+  pageInfo { hasNextPage endCursor }
+} } } }"""
 
 # sports.ru match status -> our pre/live/post lifecycle.
 _STATE_BY_STATUS = {
@@ -358,6 +372,67 @@ def parse_hockey_standings(payload: dict, league_id: str) -> StandingTable | Non
     return table
 
 
+# ---------------------------------------------------------------- transfers (stage 32)
+
+
+def _transfers_block(payload: dict) -> dict:
+    """The ``transfers`` connection of a transfers payload ({} when absent)."""
+    data = (payload.get("data") or {}).get("statQueries") or {}
+    football = data.get("football") or {}
+    return football.get("transfers") or {}
+
+
+def _date_to_ms(value: object) -> int | None:
+    """``2026-12-22T00:00:00Z`` -> UTC epoch millis; None when unparsable."""
+    if not value:
+        return None
+    try:
+        when = dt.datetime.fromisoformat(str(value))  # py3.11+ parses the "Z" suffix
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.UTC)
+    return int(when.timestamp() * 1000)
+
+
+def parse_transfers(payload: dict, league_id: str | None = None) -> list[TransferRecord]:
+    """The transfers feed -> TransferRecords (stage 32).
+
+    ``league_id`` is stamped only on league-filtered fetches: sports.ru
+    transfer nodes carry no tournament, so global-feed rows keep ``None``.
+    Nodes without an id or a parsable date are skipped — the schema marks
+    both NON_NULL, but a shape change must not crash the whole pass.
+    """
+    out: list[TransferRecord] = []
+    for edge in _transfers_block(payload).get("edges") or []:
+        node = edge.get("node") or {}
+        raw_id = node.get("id")
+        date_ms = _date_to_ms(node.get("date"))
+        if not raw_id or date_ms is None:
+            continue
+        player = node.get("player") or {}
+        team_from = node.get("teamFrom") or {}
+        team_to = node.get("teamTo") or {}
+        value = node.get("value") or {}
+        out.append(TransferRecord(
+            id=f"{PROVIDER}:{raw_id}",
+            source=PROVIDER,
+            type=str(node.get("type") or "UNKNOWN"),
+            date_ms=date_ms,
+            player_id=player.get("id"),
+            player_name=str(player.get("name") or ""),
+            age=node.get("age"),
+            team_from_id=team_from.get("id"),
+            team_from_name=team_from.get("name"),
+            team_to_id=team_to.get("id"),
+            team_to_name=team_to.get("name"),
+            value_amount=value.get("amount"),
+            value_currency=value.get("currency"),
+            league_id=league_id,
+        ))
+    return out
+
+
 class SportsRuSource(Source):
     """sports.ru GraphQL client: day calendars for hockey, teasers + tables for football."""
 
@@ -448,3 +523,42 @@ class SportsRuSource(Source):
             return None
         parser = parse_soccer_standings if sport == "soccer" else parse_hockey_standings
         return parser(payload, league_id)
+
+    async def fetch_transfers(self, leagues: list[str]) -> SourceResult:
+        """stage 32: the transfers feed — global stream + per-league filters.
+
+        One global stream (freshest moves, up to two pages of 50) plus one
+        filtered query per catalog league sports.ru covers. Per-league
+        failures degrade to warnings; only a 403/429 aborts the whole fetch
+        (``SourceBlockedError``), like every other sports.ru call.
+        """
+        result = SourceResult(provider=self.name)
+        try:
+            payload = await self._post(
+                Q_TRANSFER, {"filter": None, "first": 50, "after": None})
+            result.transfers.extend(parse_transfers(payload))
+            info = _transfers_block(payload).get("pageInfo") or {}
+            if info.get("hasNextPage") and info.get("endCursor"):
+                payload2 = await self._post(
+                    Q_TRANSFER, {"filter": None, "first": 50,
+                                 "after": info["endCursor"]})
+                result.transfers.extend(parse_transfers(payload2))
+        except SourceBlockedError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - degrade to warning, keep going
+            result.warnings.append(f"transfers global feed failed: {exc!r}")
+
+        for league_id in leagues:
+            slug = LEAGUE_TO_SLUG.get(league_id)
+            if not slug:
+                continue
+            try:
+                page = await self._post(
+                    Q_TRANSFER, {"filter": {"tournamentId": slug},
+                                 "first": 50, "after": None})
+                result.transfers.extend(parse_transfers(page, league_id))
+            except SourceBlockedError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - degrade to warning, keep going
+                result.warnings.append(f"transfers {league_id} failed: {exc!r}")
+        return result

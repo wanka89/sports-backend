@@ -1219,6 +1219,37 @@ code.inline {
   font: 600 11px var(--mono);
 }
 
+/* --------------------------------------------- transfers feed (stage 32) */
+
+.transfers-feed { display: flex; flex-direction: column; }
+
+.transfer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.transfer-row:last-child { border-bottom: none; }
+
+/* type pill: uppercase mono text, tone per move kind (paid/free/loan) */
+.tr-type { text-transform: uppercase; letter-spacing: 0.04em; }
+.tt-accent { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.tt-ok { background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok-text); }
+.tt-mute { background: var(--surface-2); color: var(--text-3); }
+
+/* player + move are the body — flex-grow pushes the pill and the meta
+   (date, league, value) to the edges; on narrow screens the row wraps */
+.tr-main { flex: 1 1 240px; min-width: 0; }
+.tr-player { font-weight: 600; font-size: 14px; display: flex; align-items: baseline; gap: 8px; }
+.tr-age { font: 500 11px var(--mono); color: var(--text-3); }
+.tr-move { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
+.tr-arrow { color: var(--text-3); padding: 0 4px; }
+
+.tr-meta { font: 500 12px var(--mono); color: var(--text-3); white-space: nowrap; }
+.tr-value { font: 600 13px var(--mono); color: var(--ok-text); white-space: nowrap; }
+
 /* ------------------------------------------- responsive (new parts) */
 
 @media (max-width: 900px) {

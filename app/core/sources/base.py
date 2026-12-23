@@ -140,12 +140,40 @@ class StandingTable:
 
 
 @dataclass
+class TransferRecord:
+    """One football transfer from a provider feed (stage 32).
+
+    ``id`` is namespaced by the provider (``sportsru:222613434``) so the
+    collector can upsert across passes; ``league_id`` is the catalog id and
+    is set only when the row came from a league-filtered request — sports.ru
+    transfer nodes carry no tournament of their own. Names are stored as the
+    provider writes them; transfers are a news-style feed, no club resolution.
+    """
+
+    id: str
+    source: str
+    type: str                    # TRANSFER / LOAN / FREE_TRANSFER / BACK_FROM_LOAN / ...
+    date_ms: int                 # move date, UTC epoch millis
+    player_id: str | None = None
+    player_name: str = ""
+    age: int | None = None
+    team_from_id: str | None = None
+    team_from_name: str | None = None
+    team_to_id: str | None = None
+    team_to_name: str | None = None
+    value_amount: int | None = None
+    value_currency: str | None = None
+    league_id: str | None = None
+
+
+@dataclass
 class SourceResult:
     """What a single provider fetch produced."""
 
     provider: str
     games: list[GameRecord] = field(default_factory=list)
     clubs: list[ClubRecord] = field(default_factory=list)
+    transfers: list[TransferRecord] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -171,6 +199,14 @@ class Source(abc.ABC):
         Default is "not available"; sources with table data override it.
         """
         return None
+
+    async def fetch_transfers(self, leagues: list[str]) -> SourceResult:
+        """Transfers feed covering ``leagues`` (stage 32).
+
+        Default is "not available" — football transfers currently come from
+        sports.ru only; sources with a transfers feed override it.
+        """
+        return SourceResult(provider=self.name)
 
     #: leagues this provider can serve; None = "whatever the catalog has"
     def supports(self, league_id: str) -> bool:

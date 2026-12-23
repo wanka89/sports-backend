@@ -19,7 +19,7 @@ from app.core.names import has_cyrillic as _has_cyrillic
 from app.core.names import normalize_name as _normalize_name
 from app.core.names import slugify as _slugify
 from app.core.names import transliterate as _transliterate
-from app.core.sources.base import SideRecord, SourceResult, StandingTable
+from app.core.sources.base import SideRecord, SourceResult, StandingTable, TransferRecord
 
 
 def _now_ms() -> int:
@@ -368,6 +368,52 @@ def persist(session: Session, result: SourceResult, *, games: bool = True, clubs
                 ),
             )
 
+    session.commit()
+    return written
+
+
+def persist_transfers(session: Session, records: list[TransferRecord]) -> int:
+    """Upsert transfer rows by their namespaced id (stage 32).
+
+    No club resolution: transfer feeds mention far more clubs (lower leagues,
+    foreign teams) than the catalogue cares to canonicalise, so team names
+    are stored exactly as the provider writes them. Re-fetching the same feed
+    updates the rows in place; returns the number of records written.
+
+    The same transfer can arrive twice in one batch — the global stream
+    carries no league while the per-league filter carries its link — and
+    ``session.get`` does not see rows pending in the unit of work, so the
+    batch is deduped by id up front (last copy wins: the league-filtered
+    one keeps the league link). A league-less re-fetch never regresses an
+    existing non-null league link back to null.
+    """
+    unique: dict[str, TransferRecord] = {}
+    for rec in records:
+        unique[rec.id] = rec
+    written = 0
+    for rec in unique.values():
+        existing = session.get(models.Transfer, rec.id)
+        row = existing or models.Transfer(id=rec.id, source=rec.source)
+        row.type = rec.type
+        row.date_ms = rec.date_ms
+        row.player_id = rec.player_id
+        row.player_name = rec.player_name
+        row.age = rec.age
+        row.team_from_id = rec.team_from_id
+        row.team_from_name = rec.team_from_name
+        row.team_to_id = rec.team_to_id
+        row.team_to_name = rec.team_to_name
+        row.value_amount = rec.value_amount
+        row.value_currency = rec.value_currency
+        if rec.league_id is not None:
+            row.league_id = rec.league_id
+        elif existing is not None:
+            # ``row is existing`` here: keep the stored link, never regress
+            # a known league to null via a league-less copy
+            row.league_id = existing.league_id
+        row.collected_at_ms = _now_ms()
+        session.add(row)
+        written += 1
     session.commit()
     return written
 

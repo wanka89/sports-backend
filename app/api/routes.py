@@ -30,6 +30,7 @@ from app.core.schemas import (
     HealthOut,
     LeagueOut,
     StandingOut,
+    TransferOut,
 )
 from app.db import get_session
 
@@ -274,6 +275,42 @@ def get_game(game_id: str, lang: str = LANG_PARAM):
     if game is None:
         raise HTTPException(404, "Unknown game")
     return _game_out(session, game, ru)
+
+
+@router.get("/transfers", response_model=list[TransferOut])
+def list_transfers(
+    league_id: str = Query("", description="Catalog league id (e.g. soccer/rus.1); empty = every transfer"),
+    type: str = Query("", description="Transfer type (TRANSFER / LOAN / FREE_TRANSFER / ...); empty = every type"),
+    limit: int = Query(100, ge=1, le=500, description="Max rows, newest first"),
+    lang: str = LANG_PARAM,
+):
+    """Football transfers feed (stage 32) — newest first, read-only.
+
+    A news-style listing, not a match calendar: club names are stored exactly
+    as the provider (sports.ru) writes them, and ``league_id`` is null for rows
+    gathered from the global feed. ``lang`` is accepted for family consistency
+    but nothing here is localized — the UI labels transfer types itself.
+    """
+    if league_id and CATALOG.by_id(league_id) is None:
+        raise HTTPException(404, f"Unknown league '{league_id}'")
+    session = _session()
+    query = session.query(models.Transfer)
+    if league_id:
+        query = query.filter(models.Transfer.league_id == league_id)
+    if type:
+        query = query.filter(models.Transfer.type == type.strip().upper())
+    rows = query.order_by(models.Transfer.date_ms.desc()).limit(limit).all()
+    return [
+        TransferOut(
+            id=t.id, type=t.type, date_ms=t.date_ms,
+            player_id=t.player_id, player_name=t.player_name, age=t.age,
+            team_from_id=t.team_from_id, team_from_name=t.team_from_name,
+            team_to_id=t.team_to_id, team_to_name=t.team_to_name,
+            value_amount=t.value_amount, value_currency=t.value_currency,
+            league_id=t.league_id,
+        )
+        for t in rows
+    ]
 
 
 def _day_bounds(date: str) -> tuple[int, int]:

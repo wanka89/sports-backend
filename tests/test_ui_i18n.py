@@ -40,7 +40,7 @@ const env = {
   provider_call_interval_seconds: 5, provider_block_seconds: 3600,
   max_response_bytes: 4000000, http_timeout_seconds: 20
 };
-const scope = {collect_games:true, collect_standings:true, collect_clubs:true, frontend_only:false};
+const scope = {collect_games:true, collect_standings:true, collect_clubs:true, collect_transfers:true, frontend_only:false};
 const context = vm.createContext({
   document, AbortController, DOMException, console, setTimeout, clearTimeout,
   localStorage: {
@@ -63,12 +63,23 @@ const context = vm.createContext({
        played:2, won:1, lost:1, points:3, goals_for:5, goals_against:4},
     ];
     else if (path.startsWith("/leagues")) payload = [
-      {id:"hockey/khl", name:ru ? "КХЛ" : "KHL", sport:"hockey", group:"Hockey"}
+      {id:"hockey/khl", name:ru ? "КХЛ" : "KHL", sport:"hockey", group:"Hockey"},
+      {id:"soccer/rus.1", name:ru ? "РПЛ" : "RPL", sport:"soccer", group:"Football"}
     ];
     else if (path.startsWith("/games/day")) payload = [];
+    else if (path.startsWith("/transfers")) payload = [
+      {id:"sportsru:football:1", type:"TRANSFER", date_ms:Date.UTC(2026, 11, 21),
+       player_name: ru ? "Давид Нунеш" : "David Nunes", age:22,
+       team_from_name: ru ? "Гранада Б" : "Granada CF B", team_to_name: ru ? "Академика" : "Académico",
+       value_amount:700000, value_currency:"EUR", league_id:"soccer/rus.1"},
+      {id:"sportsru:football:2", type:"LOAN", date_ms:Date.UTC(2026, 11, 22),
+       player_name: ru ? "Эшли Кларк" : "Ashley Clarke", age:21,
+       team_from_name:null, team_to_name: ru ? "Уокинг" : "Woking",
+       value_amount:null, value_currency:null, league_id:null}
+    ];
     else if (path.startsWith("/admin/collect")) payload = {
       day:"2026-12-21", games_written:2, games_supplemented:0, standings_written:4,
-      leagues:["hockey/khl"], warnings:["diagnostic"]
+      transfers_written:5, leagues:["hockey/khl"], warnings:["diagnostic"]
     };
     else if (path.startsWith("/admin/settings")) payload = {
       scope, defaults:scope, providers:{espn:true}, retention_days:14, env
@@ -90,7 +101,7 @@ async function main() {
   assert.equal(run("lang"), "en");
   for (const language of ["en", "ru", "en"]) {
     run("lang = " + JSON.stringify(language) + "; state.leagues = null; syncLangButtons()");
-    for (const view of ["overview", "collect", "games", "tables", "settings", "api"]) {
+    for (const view of ["overview", "collect", "games", "tables", "transfers", "settings", "api"]) {
       nodes.clear();
       await run("render(" + JSON.stringify(view) + ")");
       const html = [...nodes.values()].map(n => n.innerHTML).join("\n");

@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from app.core.sources import sportsru
 from app.core.sources.sportsru import (
     SportsRuSource,
@@ -208,5 +210,102 @@ async def test_fetch_unsupported_only(monkeypatch):
 
 def test_queries_are_brace_balanced():
     for query in (sportsru.Q_HOCKEY_BYDATE, sportsru.Q_SOCCER_TEASER,
-                  sportsru.Q_SOCCER_STANDINGS, sportsru.Q_HOCKEY_STANDINGS):
+                  sportsru.Q_SOCCER_STANDINGS, sportsru.Q_HOCKEY_STANDINGS, sportsru.Q_TRANSFER):
         assert query.count("{") == query.count("}")
+
+
+# ------------------------------------------------------------- transfers (stage 32)
+
+
+def test_parse_transfers_global():
+    records = sportsru.parse_transfers(_fixture("transfers_global"))
+    assert len(records) == 50  # one per edge, all have id + date
+    for r in records:
+        assert r.source == "sportsru"
+        assert r.id.startswith("sportsru:")
+        assert r.league_id is None       # global feed carries no tournament
+        assert r.date_ms > 0
+    # a loan with both clubs and no fee
+    loan = next(r for r in records if r.id == "sportsru:222613434")
+    assert loan.type == "LOAN"
+    assert loan.team_from_name == "Уотерфорд Юнайтед"
+    assert loan.team_to_name == "Уэксфорд"
+    assert loan.value_amount is None and loan.value_currency is None
+    # a null teamFrom (free agent / back from loan) stays null, not ""
+    free = next(r for r in records if r.id == "sportsru:214584359")
+    assert free.type == "BACK_FROM_LOAN"
+    assert free.team_from_id is None and free.team_from_name is None
+
+
+def test_parse_transfers_league_stamps_and_value():
+    records = sportsru.parse_transfers(_fixture("transfers_rfpl"), "soccer/rus.1")
+    assert len(records) == 2
+    for r in records:
+        assert r.league_id == "soccer/rus.1"   # league-filtered fetch stamps the catalog id
+    rubin = next(r for r in records if r.id == "sportsru:222250273")
+    assert rubin.value_amount == 700000 and rubin.value_currency == "EUR"
+    assert rubin.team_from_name == "Динамо Самарканд"
+    assert rubin.team_to_name == "Рубин"
+    assert rubin.age == 22
+    # the second row has null teamFrom and null value — both must survive
+    shalenko = next(r for r in records if r.id == "sportsru:219844298")
+    assert shalenko.team_from_id is None and shalenko.team_from_name is None
+    assert shalenko.value_amount is None and shalenko.value_currency is None
+
+
+def test_parse_transfers_skips_broken_nodes():
+    """A node without an id or with an unparsable date is dropped, not crashed on."""
+    payload = {"data": {"statQueries": {"football": {"transfers": {"edges": [
+        {"node": {"id": "1", "type": "TRANSFER", "date": "2026-12-22T00:00:00Z",
+                  "player": {"id": "p", "name": "P"}}},
+        {"node": {"id": "", "type": "TRANSFER", "date": "2026-12-22T00:00:00Z"}},   # no id
+        {"node": {"id": "3", "type": "TRANSFER", "date": "не-дата"}},               # bad date
+        {"node": {"id": "4", "type": "TRANSFER", "date": "2026-12-22T00:00:00Z"}},
+    ]}}}}}
+    records = sportsru.parse_transfers(payload)
+    assert [r.id for r in records] == ["sportsru:1", "sportsru:4"]
+
+
+def test_parse_transfers_empty_block():
+    assert sportsru.parse_transfers({}) == []
+    assert sportsru.parse_transfers({"data": {"statQueries": {"football": {}}}}) == []
+
+
+async def test_fetch_transfers_paginates_and_filters(monkeypatch):
+    """Global stream pulls up to two pages; each league gets one slug-filtered call."""
+    calls: list[dict] = []
+
+    async def fake_post(query, variables):
+        calls.append(variables)
+        if variables.get("filter") is not None:
+            return _fixture("transfers_rfpl")
+        # global feed: page 1 when ``after`` is None, page 2 with the cursor
+        return _fixture("transfers_global" if variables.get("after") is None
+                        else "transfers_global_p2")
+
+    src = SportsRuSource()
+    monkeypatch.setattr(src, "_post", fake_post)
+    result = await src.fetch_transfers(["soccer/rus.1"])
+
+    # 50 (page 1) + 50 (page 2) + 2 (rfpl) = 102
+    assert len(result.transfers) == 102
+    assert result.warnings == []
+    # the league-filtered call carries the sports.ru slug
+    filtered = [c for c in calls if c.get("filter")]
+    assert filtered and filtered[0]["filter"]["tournamentId"] == "rfpl"
+    # global rows keep league_id None; league rows are stamped
+    assert all(r.league_id is None for r in result.transfers[:100])
+    assert all(r.league_id == "soccer/rus.1" for r in result.transfers[100:])
+
+
+async def test_fetch_transfers_block_reraises(monkeypatch):
+    """A 403/429 on the global feed aborts the whole fetch (SourceBlockedError)."""
+    from app.core.sources.base import SourceBlockedError
+
+    async def blocked(query, variables):
+        raise SourceBlockedError("403")
+
+    src = SportsRuSource()
+    monkeypatch.setattr(src, "_post", blocked)
+    with pytest.raises(SourceBlockedError):
+        await src.fetch_transfers(["soccer/rus.1"])

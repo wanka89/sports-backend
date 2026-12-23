@@ -174,6 +174,36 @@ class Standing(Base):
     updated_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
 
 
+class Transfer(Base):
+    """One football transfer move (stage 32).
+
+    A news-style feed row, not a match: keyed by the provider-namespaced id so
+    repeated passes upsert instead of duplicating. ``league_id`` is nullable —
+    sports.ru transfer nodes carry no tournament, so rows collected via the
+    global feed have no league; league-filtered fetches stamp the catalog id.
+    Club names are stored as the provider writes them (no club resolution:
+    transfers mention far more clubs than the catalog cares to canonicalise).
+    """
+
+    __tablename__ = "transfers"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)  # namespaced source id
+    source: Mapped[str] = mapped_column(String)
+    type: Mapped[str] = mapped_column(String)  # TRANSFER / LOAN / FREE_TRANSFER / ...
+    date_ms: Mapped[int] = mapped_column(Integer)  # move date, UTC epoch millis
+    player_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    player_name: Mapped[str] = mapped_column(String)
+    age: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    team_from_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    team_from_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    team_to_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    team_to_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    value_amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    value_currency: Mapped[str | None] = mapped_column(String, nullable=True)
+    league_id: Mapped[str | None] = mapped_column(String, nullable=True)  # catalog id or None (global feed)
+    collected_at_ms: Mapped[int] = mapped_column(Integer, default=_now_ms)
+
+
 class SourceState(Base):
     """Bookkeeping per source: last success, backoff, etc."""
 

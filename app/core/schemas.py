@@ -79,6 +79,29 @@ class HealthOut(BaseModel):
     providers: list[str]
 
 
+class TransferOut(BaseModel):
+    """One football transfer move as the UI shows it (stage 32).
+
+    A news-style feed row: club names are stored as the provider writes them
+    (no club resolution), and ``league_id`` is null for rows collected via
+    the global feed (sports.ru transfer nodes carry no tournament).
+    """
+
+    id: str
+    type: str                        # TRANSFER / LOAN / FREE_TRANSFER / ...
+    date_ms: int
+    player_id: str | None = None
+    player_name: str
+    age: int | None = None
+    team_from_id: str | None = None
+    team_from_name: str | None = None
+    team_to_id: str | None = None
+    team_to_name: str | None = None
+    value_amount: int | None = None
+    value_currency: str | None = None
+    league_id: str | None = None     # catalog id or None (global feed)
+
+
 class CollectSummary(BaseModel):
     """What one manual/scheduled collection pass wrote."""
 
@@ -88,6 +111,8 @@ class CollectSummary(BaseModel):
     #: stage 26: owner games that gained their missing score from a secondary source
     games_supplemented: int = 0
     standings_written: int
+    #: stage 32: football transfer rows upserted this pass
+    transfers_written: int = 0
     warnings: list[str]
 
 
@@ -125,6 +150,7 @@ class StatusOut(BaseModel):
     games: int
     clubs: int
     standings_rows: int
+    transfers: int              # stage 32: football transfer rows stored
     providers: list[ProviderStatusOut]
     settings: SettingsOut
 
@@ -135,6 +161,7 @@ class RuntimeScopeOut(BaseModel):
     collect_games: bool
     collect_standings: bool
     collect_clubs: bool
+    collect_transfers: bool   # stage 32: football transfers feed
     frontend_only: bool   # collect just the leagues the frontend registered
 
 
@@ -163,6 +190,7 @@ class ScopeUpdate(BaseModel):
     collect_games: bool | None = None
     collect_standings: bool | None = None
     collect_clubs: bool | None = None
+    collect_transfers: bool | None = None
     frontend_only: bool | None = None
     retention_days: int | None = None
     provider_sportsru: bool | None = None

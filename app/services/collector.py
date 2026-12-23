@@ -21,7 +21,7 @@ from collections.abc import Mapping
 
 from sqlalchemy.orm import Session
 
-from app.collect import persist, persist_standings
+from app.collect import persist, persist_standings, persist_transfers
 from app.config import get_settings
 from app.core import club_lang, models, supplement
 from app.core.leagues import CATALOG
@@ -253,8 +253,9 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
     an explicit True/False overrides it (manual admin trigger). The scope's
     ``collect_games``/``collect_clubs`` flags gate what gets fetched at all —
     with both off the games feed is never requested, so the backend does not
-    pull data nobody asked for. With ``frontend_only`` on, the pass shrinks
-    to the leagues the frontend registered via /frontend/subscriptions.
+    pull data nobody asked for. ``collect_transfers`` gates the separate
+    football transfers feed (stage 32). With ``frontend_only`` on, the pass
+    shrinks to the leagues the frontend registered via /frontend/subscriptions.
     """
     if day is None:
         day = moscow_today().isoformat()
@@ -265,6 +266,7 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
         "games_written": 0,
         "games_supplemented": 0,
         "standings_written": 0,
+        "transfers_written": 0,
         "warnings": [],
     }
 
@@ -324,6 +326,12 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
             await _collect_one(session, source, day, games, tables, summary, scope,
                                sources=sources, blocked=frozenset(blocked))
 
+        # stage 32: transfers — a news-style feed, not part of the per-league
+        # game assignment, so it runs as its own step after the provider loop.
+        # Gated by its own scope flag; only sports.ru has a transfers feed.
+        if scope["collect_transfers"]:
+            await _collect_transfers(session, sources, blocked, league_ids, summary)
+
         # stage 20b: language/logo enrichment — runs on every pass, idempotent,
         # so clubs from earlier passes catch up too (cheap: dict lookups).
         summary["clubs_enriched"] = club_lang.enrich_clubs(session)
@@ -331,6 +339,49 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
         session.close()
 
     return summary
+
+
+def _transfers_leagues(league_ids: list[str]) -> list[str]:
+    """Catalog leagues sports.ru can filter transfers by, RPL first (stage 32).
+
+    The global transfers stream needs no league; these are the per-league
+    filters. ``soccer/rus.1`` (the Russian Premier League) is queried first —
+    it is the home market and the densest transfer feed.
+    """
+    covered = [lid for lid in league_ids if lid in sportsru.LEAGUE_TO_SLUG]
+    covered.sort(key=lambda lid: (lid != "soccer/rus.1", lid))
+    return covered
+
+
+async def _collect_transfers(session: Session, sources: Mapping[str, Source],
+                             blocked: frozenset[str], league_ids: list[str],
+                             summary: dict) -> None:
+    """Fetch + persist the football transfers feed (stage 32).
+
+    Transfers are a news-style stream rather than a per-league game
+    assignment, so this is its own step after the provider loop. Only
+    sports.ru serves them; when it is disabled, blocked this pass, or has no
+    ``fetch_transfers`` (test doubles), the step is a no-op. A mid-call block
+    is recorded like any other provider block so later passes short-circuit.
+    """
+    source = sources.get("sportsru")
+    if source is None or "sportsru" in blocked:
+        return  # disabled / not enabled / already blocked this pass
+    fetch_transfers = getattr(source, "fetch_transfers", None)
+    if fetch_transfers is None:
+        return  # a source without a transfers feed (test doubles, legacy fakes)
+    leagues = _transfers_leagues(league_ids)
+    try:
+        result = await fetch_transfers(leagues)
+    except SourceBlockedError as exc:
+        _record_source_state(session, "sportsru", [f"blocked: {exc}"], True)
+        summary["warnings"].append(f"sportsru blocked (transfers): {exc}")
+        return
+    except Exception as exc:  # noqa: BLE001 - a broken feed must not sink the pass
+        summary["warnings"].append(f"sportsru transfers failed: {exc}")
+        return
+    summary["warnings"].extend(result.warnings)
+    summary["transfers_written"] += persist_transfers(session, result.transfers)
 
 
 async def _collect_one(session: Session, source: Source, day: str,

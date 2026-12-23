@@ -3,7 +3,7 @@
 The .env settings are fixed at startup; these rows let the admin (and the
 frontend integration) steer the collector without a restart:
 
-* scope toggles — games / standings / club artwork / frontend-only mode;
+* scope toggles — games / standings / club artwork / transfers / frontend-only mode;
 * per-provider on/off flags ("provider:<name>") — the runtime layer on top of
   the ``enabled_providers`` config;
 * history retention ("retention_days") — how many days of finished games the
@@ -21,11 +21,12 @@ from sqlalchemy.orm import Session
 from app.core import models
 
 #: toggles the admin can flip; default = everything collected, full catalog
-SCOPE_KEYS = ("collect_games", "collect_standings", "collect_clubs", "frontend_only")
+SCOPE_KEYS = ("collect_games", "collect_standings", "collect_clubs", "collect_transfers", "frontend_only")
 DEFAULTS = {
     "collect_games": True,
     "collect_standings": True,
     "collect_clubs": True,
+    "collect_transfers": True,
     "frontend_only": False,
 }
 

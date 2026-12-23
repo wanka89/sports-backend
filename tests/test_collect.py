@@ -5,9 +5,16 @@ import datetime as dt
 
 from fastapi.testclient import TestClient
 
-from app.collect import persist, persist_standings
+from app.collect import persist, persist_standings, persist_transfers
 from app.core import models
-from app.core.sources.base import GameRecord, SideRecord, SourceResult, StandingRow, StandingTable
+from app.core.sources.base import (
+    GameRecord,
+    SideRecord,
+    SourceResult,
+    StandingRow,
+    StandingTable,
+    TransferRecord,
+)
 from app.db import get_session
 from app.main import app
 
@@ -517,3 +524,172 @@ def test_admin_collect_endpoint(tmp_path, monkeypatch):
         assert state.provider == "sportsru"
         assert state.last_error is None
         assert state.last_ok_ms > 0
+
+
+# ------------------------------------------------------------- transfers (stage 32)
+
+
+def _transfer(rec_id: str, *, date_ms: int, league_id: str | None = None,
+              type_: str = "TRANSFER", value: tuple[int, str] | None = None,
+              team_from: tuple[str, str] | None = None,
+              team_to: tuple[str, str] | None = ("fc_x", "Клуб X")) -> TransferRecord:
+    amount, currency = value or (None, None)
+    tf_id, tf_name = team_from or (None, None)
+    tt_id, tt_name = team_to or (None, None)
+    return TransferRecord(
+        id=rec_id, source="sportsru", type=type_, date_ms=date_ms,
+        player_id=f"p_{rec_id}", player_name=f"Игрок {rec_id}", age=21,
+        team_from_id=tf_id, team_from_name=tf_name,
+        team_to_id=tt_id, team_to_name=tt_name,
+        value_amount=amount, value_currency=currency, league_id=league_id,
+    )
+
+
+def test_transfers_persist_and_serve(tmp_path, monkeypatch):
+    """persist_transfers upserts by id; GET /transfers filters and orders."""
+    session = _db_setup(tmp_path, monkeypatch)
+
+    records = [
+        _transfer("sportsru:1", date_ms=_ms(20), league_id="soccer/rus.1",
+                  value=(700000, "EUR"), team_from=("pfk_y", "Динамо")),
+        _transfer("sportsru:2", date_ms=_ms(22), type_="LOAN",
+                  team_from=("waterford", "Уотерфорд")),
+        _transfer("sportsru:3", date_ms=_ms(21), team_from=None),  # null teamFrom
+    ]
+    assert persist_transfers(session, records) == 3
+    # idempotent upsert: same ids update in place, no duplicates
+    assert persist_transfers(session, records) == 3
+    assert session.query(models.Transfer).count() == 3
+    session.close()
+
+    with TestClient(app) as client:
+        # newest first (date_ms desc): 22, 21, 20
+        rows = client.get("/transfers").json()
+        assert [r["id"] for r in rows] == ["sportsru:2", "sportsru:3", "sportsru:1"]
+        top = rows[0]
+        assert top["type"] == "LOAN"
+        assert top["team_from_name"] == "Уотерфорд"
+        assert top["league_id"] is None  # global-feed row keeps null league
+
+        # league filter: only the RPL row
+        rpl = client.get("/transfers", params={"league_id": "soccer/rus.1"}).json()
+        assert [r["id"] for r in rpl] == ["sportsru:1"]
+        assert rpl[0]["value_amount"] == 700000 and rpl[0]["value_currency"] == "EUR"
+
+        # type filter is case-insensitive
+        loan = client.get("/transfers", params={"type": "loan"}).json()
+        assert [r["id"] for r in loan] == ["sportsru:2"]
+
+        # limit caps rows (newest first)
+        assert len(client.get("/transfers", params={"limit": 2}).json()) == 2
+
+        # unknown league -> 404, not 500
+        assert client.get("/transfers", params={"league_id": "soccer/nope"}).status_code == 404
+
+
+def test_transfers_batch_dedupes_same_id(tmp_path, monkeypatch):
+    """One batch may carry the same transfer twice (global + league feed)."""
+    session = _db_setup(tmp_path, monkeypatch)
+
+    # the global-stream copy has no league; the league-filtered copy carries
+    # the link — session.get cannot see the pending first insert, so without
+    # dedupe the batch would hit UNIQUE constraint failed: transfers.id
+    records = [
+        _transfer("sportsru:1", date_ms=_ms(20)),
+        _transfer("sportsru:1", date_ms=_ms(20), league_id="soccer/rus.1",
+                  value=(700000, "EUR")),
+    ]
+    assert persist_transfers(session, records) == 1
+    assert session.query(models.Transfer).count() == 1
+    row = session.query(models.Transfer).one()
+    assert row.league_id == "soccer/rus.1"  # last copy (league feed) wins
+
+    # a league-less re-fetch must not wipe the known league link
+    assert persist_transfers(session, [_transfer("sportsru:1", date_ms=_ms(20))]) == 1
+    assert session.query(models.Transfer).one().league_id == "soccer/rus.1"
+    session.close()
+
+
+def test_admin_collect_transfers_step(tmp_path, monkeypatch):
+    """POST /admin/collect runs the transfers step when sportsru has the feed."""
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "tr.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+    from app.services import collector
+
+    seen_leagues: list[list[str]] = []
+
+    class FakeSource:
+        name = "sportsru"
+
+        def supports(self, league_id: str) -> bool:
+            return league_id == "soccer/rus.1"
+
+        async def fetch(self, leagues, day):
+            return SourceResult(provider="sportsru")
+
+        async def fetch_standings(self, league_id):
+            return StandingTable(league_id=league_id, season="2026/2027", rows=[])
+
+        async def fetch_transfers(self, leagues):
+            seen_leagues.append(leagues)
+            return SourceResult(
+                provider="sportsru",
+                transfers=[_transfer("sportsru:777", date_ms=_ms(22),
+                                     league_id="soccer/rus.1")],
+            )
+
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
+
+    with TestClient(app) as client:
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert summary["transfers_written"] == 1
+        # RPL is queried first among the leagues sports.ru can filter
+        assert seen_leagues and seen_leagues[0][0] == "soccer/rus.1"
+        rows = client.get("/transfers").json()
+        assert [r["id"] for r in rows] == ["sportsru:777"]
+
+
+def test_admin_collect_transfers_toggle_off(tmp_path, monkeypatch):
+    """With collect_transfers off, the transfers step is skipped entirely."""
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "toff.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+    from app.services import collector
+
+    called = False
+
+    class FakeSource:
+        name = "sportsru"
+
+        def supports(self, league_id: str) -> bool:
+            return league_id == "soccer/rus.1"
+
+        async def fetch(self, leagues, day):
+            return SourceResult(provider="sportsru")
+
+        async def fetch_standings(self, league_id):
+            return StandingTable(league_id=league_id, season="2026/2027", rows=[])
+
+        async def fetch_transfers(self, leagues):
+            nonlocal called
+            called = True
+            return SourceResult(provider="sportsru",
+                                transfers=[_transfer("sportsru:9", date_ms=_ms(22))])
+
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
+
+    with TestClient(app) as client:
+        # flip the scope flag off
+        resp = client.put("/admin/settings", json={"collect_transfers": False})
+        assert resp.status_code == 200
+        summary = client.post("/admin/collect", params={"day": "2026-12-16"}).json()
+        assert summary["transfers_written"] == 0
+        assert called is False  # the feed was never requested
+        assert client.get("/transfers").json() == []
