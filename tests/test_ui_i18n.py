@@ -30,7 +30,8 @@ function element(selector) {
   return nodes.get(selector);
 }
 const document = {
-  documentElement: {}, querySelector: element, querySelectorAll() { return []; },
+  documentElement: { attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } },
+  querySelector: element, querySelectorAll() { return []; },
   addEventListener() {}
 };
 const env = {
@@ -42,7 +43,11 @@ const env = {
 const scope = {collect_games:true, collect_standings:true, collect_clubs:true, frontend_only:false};
 const context = vm.createContext({
   document, AbortController, DOMException, console, setTimeout, clearTimeout,
-  localStorage: {getItem: key => store.get(key), setItem: (key, value) => store.set(key, value)},
+  localStorage: {
+    getItem: key => store.get(key),
+    setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key)
+  },
   fetch: async (path, options = {}) => {
     requests.push({path, options});
     const ru = path.includes("lang=ru");
@@ -153,6 +158,26 @@ async function main() {
     assert.match(element("#toast").textContent, language === "ru" ? /сохранено/ : /saved/);
   }
   clearTimeout(run("toast._timer"));
+
+  // stage 31: theme toggle — the manual pick persists, and auto-follow only
+  // kicks in with the opt-in setting (default: dark, auto off).
+  assert.equal(run("theme"), "dark");
+  assert.equal(run("themeAuto"), false);
+  run("applyTheme()");
+  assert.equal(document.documentElement.attrs["data-theme"], "dark");
+  run("setTheme('light')");
+  assert.equal(document.documentElement.attrs["data-theme"], "light");
+  assert.equal(store.get("sports-theme"), "light");
+  assert.equal(element("#theme-btn").title, run('t("Тёмная тема")'));
+  run("setTheme('dark')");
+  // auto off: the manual pick wins even when the system prefers light
+  context.matchMedia = () => ({matches: true, addEventListener() {}});
+  run("setThemeAuto(true)");
+  assert.equal(document.documentElement.attrs["data-theme"], "light");
+  assert.equal(store.get("sports-theme-auto"), "1");
+  run("setThemeAuto(false)");
+  assert.equal(store.has("sports-theme-auto"), false);
+  assert.equal(document.documentElement.attrs["data-theme"], "dark");
 
 
   // Source data is escaped without going through the UI dictionary.

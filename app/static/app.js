@@ -53,7 +53,74 @@ function setLang(next) {
   $("#toast").hidden = true;
   state.leagues = null; // league names come from /leagues — language-dependent cache
   syncLangButtons();
+  syncThemeBtn(); // the theme button's title is localized too
   render(state.view);   // re-fetch the current view in the new language
+}
+
+// ---------------------------------------------------------------- theme (stage 31)
+
+// Dark is the brand default. The manual pick is sticky in localStorage; the
+// topbar button flips dark<->light. Auto-follow of the OS theme
+// (prefers-color-scheme) is an opt-in setting in the settings view
+// (sports-theme-auto, default off); the head script in index.html applies
+// the same rule before first paint so there is no flash.
+const THEME_KEY = "sports-theme";
+const THEME_AUTO_KEY = "sports-theme-auto";
+let theme = "dark";
+let themeAuto = false;
+try {
+  theme = localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+  themeAuto = localStorage.getItem(THEME_AUTO_KEY) === "1";
+} catch { /* Use defaults. */ }
+const sysLight = () =>
+  typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches;
+const effectiveTheme = () => (themeAuto ? (sysLight() ? "light" : "dark") : theme);
+
+function syncThemeBtn() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const label = effectiveTheme() === "light" ? t("Тёмная тема") : t("Светлая тема");
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+}
+
+function applyTheme() {
+  document.documentElement.setAttribute("data-theme", effectiveTheme());
+  syncThemeBtn();
+}
+
+function setTheme(next) {
+  theme = next === "light" ? "light" : "dark";
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* Storage may be disabled. */ }
+  applyTheme();
+  if (state.view === "settings") renderSettings(); // keep the pills honest
+}
+
+function setThemeAuto(on) {
+  themeAuto = !!on;
+  try {
+    if (themeAuto) localStorage.setItem(THEME_AUTO_KEY, "1");
+    else localStorage.removeItem(THEME_AUTO_KEY);
+  } catch { /* Storage may be disabled. */ }
+  applyTheme();
+  if (state.view === "settings") renderSettings(); // keep the pills honest
+}
+
+function setThemeAuto(on) {
+  themeAuto = !!on;
+  try {
+    if (themeAuto) localStorage.setItem(THEME_AUTO_KEY, "1");
+    else localStorage.removeItem(THEME_AUTO_KEY);
+  } catch { /* Storage may be disabled. */ }
+  applyTheme();
+  if (state.view === "settings") renderSettings(); // keep the pills honest
+}
+
+// follow live OS-level theme changes while auto is on
+if (typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").addEventListener) {
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+    if (themeAuto) applyTheme();
+  });
 }
 
 async function api(path) {
@@ -1055,6 +1122,19 @@ async function renderSettings() {
         <span class="provider-meta">${env.http_timeout_seconds} ${t("с")} / ${Math.round(env.max_response_bytes / 1_000_000 * 10) / 10} ${t("МБ")}</span></div>
       <div class="provider-row"><span class="provider-name">${t("Активные провайдеры")}</span>
         <span class="provider-meta">${esc(env.enabled_providers.join(", "))}</span></div>
+    </div>
+    <div class="card card-gap">
+      <h3>${t("Оформление")} <span class="setting-note">${t("хранится в этом браузере")}</span></h3>
+      <div class="setting-row">
+        <label class="checkbox setting-toggle">
+          <input type="checkbox" id="theme-auto-toggle" ${themeAuto ? "checked" : ""}>
+          <span class="setting-title">${t("Следовать системной теме")}</span>
+        </label>
+        <span class="setting-status">
+          <span class="pill ${themeAuto ? "pill-ok" : "pill-bad"}">${themeAuto ? t("включён") : t("выключено")}</span>
+        </span>
+        <span class="setting-desc">${t("автопереключение светлой и тёмной по настройке системы")}</span>
+      </div>
     </div>`;
 
   const saveSetting = async (input, label) => {
@@ -1092,6 +1172,8 @@ async function renderSettings() {
   wire($("#scope-rows"), scopeConfig());
   wire($("#provider-rows"), providerConfig());
   wire($("#retention-input").closest(".setting-row"), [{ key: "retention_days" }]);
+  // theme auto-switch is local to the browser — no backend round-trip
+  $("#theme-auto-toggle").addEventListener("change", (e) => setThemeAuto(e.target.checked));
 }
 
 // ---------------------------------------------------------------- views: api (documentation)
@@ -1325,6 +1407,14 @@ async function boot() {
     if (btn) setLang(btn.dataset.lang);
   });
   syncLangButtons();
+  $("#theme-btn").addEventListener("click", () => {
+    // explicit click wins over auto-follow: turn auto off, then apply the
+    // mode the button was offering (sun in dark, moon in light)
+    const next = effectiveTheme() === "light" ? "dark" : "light";
+    if (themeAuto) setThemeAuto(false);
+    setTheme(next);
+  });
+  applyTheme();
 
   refreshConnection();
   setView("overview");

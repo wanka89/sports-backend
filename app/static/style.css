@@ -8,20 +8,76 @@
   --surface-2: #16161a;
   --border: rgba(255, 255, 255, 0.08);
   --border-soft: rgba(255, 255, 255, 0.05);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --hover-fill: rgba(255, 255, 255, 0.08);
   --text: #fafafa;
   --text-2: #a1a1aa;
   --text-3: #52525b;
   --accent: #f59e0b;
   --accent-soft: rgba(245, 158, 11, 0.12);
+  --accent-line: rgba(245, 158, 11, 0.45);
+  --accent-track: rgba(245, 158, 11, 0.25);
   --ok: #10b981;
   --ok-soft: rgba(16, 185, 129, 0.12);
+  --ok-text: #34d399;
+  --ok-line: rgba(16, 185, 129, 0.3);
+  --ok-line-2: rgba(16, 185, 129, 0.4);
   --bad: #ef4444;
   --bad-soft: rgba(239, 68, 68, 0.12);
+  --bad-text: #f87171;
+  --bad-text-2: #fca5a5;
+  --bad-line: rgba(239, 68, 68, 0.3);
+  --bad-line-2: rgba(239, 68, 68, 0.4);
+  /* stage 31: theme tokens — the button keeps amber in both themes
+     (dark text on it stays readable), only surfaces/inks flip */
+  --btn-bg: #f59e0b;
+  --btn-bg-hover: #d97706;
+  --btn-fg: #18181b;
+  --gloss: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --focus-ring: rgba(245, 158, 11, 0.55);
   --radius-lg: 16px;
   --radius-md: 10px;
   --radius-sm: 8px;
   --font: "Inter", system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+
+/* stage 31: light palette (Stripe/Apple style) — applied via data-theme on
+   <html>; the head script in index.html sets it before first paint, so there
+   is no flash. Amber accent darkens to #b45309 to stay readable on white;
+   the primary button keeps its amber bg with dark ink in both themes. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --border: rgba(0, 0, 0, 0.07);
+  --border-soft: rgba(0, 0, 0, 0.05);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --hover-fill: rgba(0, 0, 0, 0.05);
+  --text: #09090b;
+  --text-2: #52525b;
+  --text-3: #a1a1aa;
+  --accent: #b45309;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+  --accent-line: rgba(180, 83, 9, 0.45);
+  --accent-track: rgba(180, 83, 9, 0.2);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.1);
+  --ok-text: #047857;
+  --ok-line: rgba(5, 150, 105, 0.35);
+  --ok-line-2: rgba(5, 150, 105, 0.45);
+  --bad: #dc2626;
+  --bad-soft: rgba(220, 38, 38, 0.08);
+  --bad-text: #dc2626;
+  --bad-text-2: #b91c1c;
+  --bad-line: rgba(220, 38, 38, 0.35);
+  --bad-line-2: rgba(220, 38, 38, 0.45);
+  --gloss: none;
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --focus-ring: rgba(180, 83, 9, 0.55);
 }
 
 * { box-sizing: border-box; }
@@ -32,7 +88,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid rgba(245, 158, 11, 0.7);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -118,7 +174,7 @@ html, body {
   background: var(--surface-2);
   border-color: var(--border);
   color: var(--text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: var(--gloss);
 }
 .nav-btn.is-active svg { color: var(--accent); }
 
@@ -193,17 +249,44 @@ html, body {
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
   white-space: nowrap;
 }
-.btn:hover { background: var(--surface-2); border-color: rgba(255, 255, 255, 0.14); }
+.btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
 .btn:active { transform: scale(0.98); }
 .btn:disabled { opacity: 0.5; cursor: wait; }
 
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #18181b;
+  background: var(--btn-bg);
+  border-color: var(--btn-bg);
+  color: var(--btn-fg);
   font-weight: 600;
 }
-.btn-primary:hover { background: #d97706; border-color: #d97706; }
+.btn-primary:hover { background: var(--btn-bg-hover); border-color: var(--btn-bg-hover); }
+
+/* stage 31: theme toggle in the topbar — shows the icon of the mode the
+   click will switch to (sun in dark, moon in light) */
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.theme-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.theme-btn:hover { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+.theme-btn svg { display: none; }
+.theme-btn .icon-sun { display: block; }
+:root[data-theme="light"] .theme-btn .icon-sun { display: none; }
+:root[data-theme="light"] .theme-btn .icon-moon { display: block; }
 
 /* RU/EN data-language switcher (stage 16): compact segmented pill in the
    topbar; the active side carries the amber accent. */
@@ -247,7 +330,7 @@ html, body {
   outline: none;
   transition: border-color 0.15s ease;
 }
-.input:focus, .select:focus { border-color: rgba(245, 158, 11, 0.5); }
+.input:focus, .select:focus { border-color: var(--accent-line); }
 .input { width: 150px; font-family: var(--mono); }
 .select { max-width: 280px; }
 .input::placeholder { color: var(--text-3); }
@@ -291,7 +374,7 @@ html, body {
 .spinner {
   display: inline-block;
   width: 10px; height: 10px;
-  border: 2px solid rgba(245, 158, 11, 0.25);
+  border: 2px solid var(--accent-track);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -334,7 +417,7 @@ html, body {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: var(--gloss);
 }
 
 .card h3 {
@@ -364,7 +447,7 @@ html, body {
   color: var(--accent);
   flex: 0 0 auto;
 }
-.stat.is-bad .stat-value { color: #f87171; }
+.stat.is-bad .stat-value { color: var(--bad-text); }
 
 .span-3 { grid-column: span 3; }
 .span-4 { grid-column: span 4; }
@@ -388,11 +471,11 @@ html, body {
   white-space: nowrap;
 }
 
-.pill-ok { background: var(--ok-soft); border-color: rgba(16, 185, 129, 0.3); color: #34d399; }
-.pill-bad { background: var(--bad-soft); border-color: rgba(239, 68, 68, 0.3); color: #f87171; }
+.pill-ok { background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok-text); }
+.pill-bad { background: var(--bad-soft); border-color: var(--bad-line); color: var(--bad-text); }
 .pill-mute { background: var(--surface-2); color: var(--text-3); }
 
-.pill-live { position: relative; background: var(--ok-soft); border-color: rgba(16, 185, 129, 0.3); color: #34d399; }
+.pill-live { position: relative; background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok-text); }
 .pill-live::before {
   content: "";
   width: 6px; height: 6px;
@@ -420,7 +503,7 @@ html, body {
 
 .provider-name { font: 600 14px var(--mono); font-variant-numeric: tabular-nums; }
 .provider-meta { font-size: 12px; color: var(--text-3); text-align: right; }
-.provider-meta .err { color: #f87171; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.provider-meta .err { color: var(--bad-text); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* stage 30: small per-provider tiles (overview + collect views) */
 .provider-grid {
@@ -455,18 +538,18 @@ html, body {
 }
 .ptile-meta { font-size: 11px; color: var(--text-3); }
 .ptile-err {
-  font-size: 11px; color: #f87171;
+  font-size: 11px; color: var(--bad-text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-.ptile.is-ok { border-color: rgba(16, 185, 129, 0.35); }
-.ptile.is-ok .ptile-badge { color: #34d399; border-color: rgba(16, 185, 129, 0.3); background: var(--ok-soft); }
-.ptile.is-bad { border-color: rgba(239, 68, 68, 0.35); }
-.ptile.is-bad .ptile-badge { color: #f87171; border-color: rgba(239, 68, 68, 0.3); background: var(--bad-soft); }
-.ptile.is-warn { border-color: rgba(245, 158, 11, 0.4); }
-.ptile.is-warn .ptile-badge { color: var(--accent); border-color: rgba(245, 158, 11, 0.35); background: var(--accent-soft); }
-.ptile.is-run { border-color: rgba(245, 158, 11, 0.45); }
-.ptile.is-run .ptile-badge { color: var(--accent); border-color: rgba(245, 158, 11, 0.35); background: var(--accent-soft); }
+.ptile.is-ok { border-color: var(--ok-line); }
+.ptile.is-ok .ptile-badge { color: var(--ok-text); border-color: var(--ok-line); background: var(--ok-soft); }
+.ptile.is-bad { border-color: var(--bad-line); }
+.ptile.is-bad .ptile-badge { color: var(--bad-text); border-color: var(--bad-line); background: var(--bad-soft); }
+.ptile.is-warn { border-color: var(--accent-line); }
+.ptile.is-warn .ptile-badge { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+.ptile.is-run { border-color: var(--accent-line); }
+.ptile.is-run .ptile-badge { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
 .ptile.is-mute { opacity: 0.55; }
 
 /* stage 30.1: progress line shown while the manual collection POST runs
@@ -498,8 +581,8 @@ html, body {
 .warn-item {
   margin-top: 8px;
   padding: 2px 0 2px 10px;
-  border-left: 2px solid rgba(239, 68, 68, 0.4);
-  font-size: 12px; color: #f87171;
+  border-left: 2px solid var(--bad-line-2);
+  font-size: 12px; color: var(--bad-text);
   overflow-wrap: anywhere;
 }
 
@@ -553,7 +636,7 @@ html, body {
 }
 
 /* live games carry a green left edge so they pop out of the list */
-.game-card.is-live { border-left: 3px solid rgba(16, 185, 129, 0.65); }
+.game-card.is-live { border-left: 3px solid var(--ok); }
 
 .game-league {
   grid-column: 1 / -1;
@@ -780,7 +863,7 @@ table.standings {
   max-width: 80vw;
   z-index: 50;
 }
-.toast.is-bad { border-color: rgba(239, 68, 68, 0.3); color: #fca5a5; }
+.toast.is-bad { border-color: var(--bad-line); color: var(--bad-text-2); }
 
 /* ------------------------------------------------------------ responsive */
 
@@ -878,7 +961,7 @@ table.standings {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-pop);
   z-index: 30;
 }
 .cal-pop[hidden] { display: none; }
@@ -940,7 +1023,7 @@ table.standings {
 
 .cal-cell.is-out { color: var(--text-3); opacity: 0.55; }
 
-.cal-cell.is-today { border-color: rgba(52, 211, 153, 0.4); color: var(--ok); }
+.cal-cell.is-today { border-color: var(--ok-line); color: var(--ok); }
 
 .cal-cell.is-active {
   background: var(--accent-soft);
@@ -955,7 +1038,7 @@ table.standings {
 .day-head-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .day-head-date { font-weight: 600; font-size: 18px; letter-spacing: -0.02em; }
 
-.pill-live-inline { color: #34d399; font-weight: 600; }
+.pill-live-inline { color: var(--ok-text); font-weight: 600; }
 
 /* live auto-refresh indicator (stage 28): the pause/resume button rides
    inside the pill; #live-ind stays empty when nothing ticks */
@@ -972,8 +1055,8 @@ table.standings {
   color: inherit;
   cursor: pointer;
 }
-.pill-live .pill-live-btn:hover { background: rgba(16, 185, 129, 0.2); }
-.pill-mute .pill-live-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.pill-live .pill-live-btn:hover { background: var(--ok-line); }
+.pill-mute .pill-live-btn:hover { background: var(--hover-fill); }
 
 /* ------------------------------------------------------------- sport chips */
 
@@ -990,7 +1073,7 @@ table.standings {
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .sport-chip:hover { background: var(--surface-2); color: var(--text); }
-.sport-chip.is-active { background: var(--accent-soft); border-color: rgba(245, 158, 11, 0.4); color: var(--accent); }
+.sport-chip.is-active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 
 .league-head {
   display: flex;
@@ -1050,7 +1133,7 @@ table.standings {
   background: var(--accent);
 }
 .setting-toggle input:focus-visible {
-  outline: 2px solid rgba(245, 158, 11, 0.5);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -1065,7 +1148,7 @@ table.standings {
   font-variant-numeric: tabular-nums;
 }
 .retention-row input[type="number"]:focus-visible {
-  outline: 2px solid rgba(245, 158, 11, 0.5);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -1091,8 +1174,8 @@ table.standings {
   border: 1px solid var(--border);
   letter-spacing: 0.04em;
 }
-.api-method.m-get { background: var(--ok-soft); border-color: rgba(16, 185, 129, 0.3); color: #34d399; }
-.api-method.m-post, .api-method.m-put { background: var(--accent-soft); border-color: rgba(245, 158, 11, 0.35); color: var(--accent); }
+.api-method.m-get { background: var(--ok-soft); border-color: var(--ok-line); color: var(--ok-text); }
+.api-method.m-post, .api-method.m-put { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 
 .api-path { font: 600 14px var(--mono); color: var(--text); }
 
