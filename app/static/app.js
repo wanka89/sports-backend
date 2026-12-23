@@ -106,16 +106,6 @@ function setThemeAuto(on) {
   if (state.view === "settings") renderSettings(); // keep the pills honest
 }
 
-function setThemeAuto(on) {
-  themeAuto = !!on;
-  try {
-    if (themeAuto) localStorage.setItem(THEME_AUTO_KEY, "1");
-    else localStorage.removeItem(THEME_AUTO_KEY);
-  } catch { /* Storage may be disabled. */ }
-  applyTheme();
-  if (state.view === "settings") renderSettings(); // keep the pills honest
-}
-
 // follow live OS-level theme changes while auto is on
 if (typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").addEventListener) {
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
