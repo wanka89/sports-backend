@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 
 from app.config import Settings, get_settings
@@ -25,6 +26,7 @@ from app.core.schemas import (
 )
 from app.db import get_session
 from app.services import collector
+from app.services.progress import progress
 from app.services.runtime_settings import (
     DEFAULTS,
     get_provider_flags,
@@ -181,3 +183,37 @@ async def collect_now(
             raise HTTPException(400, f"Invalid date '{day}', expected YYYY-MM-DD")
     summary = await collector.collect(day=target_day, standings=standings)
     return CollectSummary(**summary)
+
+
+@router.get("/collect/progress")
+async def collect_progress():
+    """Snapshot of the progress hub (stage 33): whether a pass is running
+    right now, its plan/step state, and the recent event tail for a UI that
+    (re)connects mid-pass."""
+    return progress.snapshot()
+
+
+@router.get("/collect/stream")
+async def collect_stream(request: Request):
+    """SSE stream of collection progress (stage 33).
+
+    Emits a ``state`` snapshot on connect, then ``begin``/``phase``/
+    ``source_done``/``warning``/``done``/``error`` events for every pass —
+    scheduler ticks included — until the client disconnects. ``: ping``
+    comment frames keep idle streams alive through proxies."""
+
+    async def gen():
+        async for chunk in progress.sse():
+            if await request.is_disconnected():
+                break
+            yield chunk
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

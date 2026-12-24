@@ -23,6 +23,13 @@ let lang = "en";
 try { lang = localStorage.getItem(LANG_KEY) === "ru" ? "ru" : "en"; } catch { /* Use default. */ }
 const locale = () => lang === "ru" ? "ru-RU" : "en-GB";
 let viewRequest = new AbortController();
+// stage 33: the collect view's live progress stream (SSE); closed on every
+// view switch so a background tab does not hold the connection open
+let collectES = null;
+
+function stopCollectStream() {
+  if (collectES) { collectES.close(); collectES = null; }
+}
 
 function recover(error, value) {
   if (error.name === "AbortError") throw error;
@@ -579,6 +586,15 @@ function providerRows(providers) {
 // bumps last_ok_ms only on a clean pass), blocks/disables/skips are marked too.
 function providerTiles(providers, pass = null) {
   const tileState = (p) => {
+    // stage 33.1: a live pass (from the SSE stream, manual or scheduled) —
+    // sources flip one by one as their events arrive, not all at once
+    if (pass?.live) {
+      if (p.blocked) return { cls: "is-bad", label: t("блок"), icon: ICON.x };
+      if (!p.enabled) return { cls: "is-mute", label: t("выключен"), icon: "" };
+      if (pass.done.has(p.name)) return { cls: "is-ok", label: t("завершён"), icon: ICON.check };
+      if (pass.current === p.name) return { cls: "is-run", label: t("идёт"), icon: `<span class="spinner" aria-hidden="true"></span>` };
+      return { cls: "is-mute", label: t("ожидание"), icon: "" };
+    }
     if (pass?.running) {
       if (p.blocked) return { cls: "is-bad", label: t("блок"), icon: ICON.x };
       if (!p.enabled) return { cls: "is-mute", label: t("выключен"), icon: "" };
@@ -679,6 +695,15 @@ async function renderCollect() {
       <button class="btn btn-primary" id="collect-btn">${t("Запустить сбор")}</button>
       <span class="pill pill-mute" id="collect-hint">${t("займёт ~")}${Math.round(st.providers.length * (st.settings.provider_call_interval_seconds * 3 + 10))} ${t("с")}</span>
     </div>
+    <div class="card card-gap collect-live" id="collect-live" hidden>
+      <div class="cp-head">
+        <span class="spinner"></span>
+        <strong id="cp-title"></strong>
+        <span class="pill pill-mute" id="cp-meta"></span>
+      </div>
+      <div class="cp-bar"><div class="cp-fill" id="cp-fill"></div></div>
+      <div class="cp-warns" id="cp-warns"></div>
+    </div>
     <div id="collect-result"></div>
     <div class="card card-gap">
       <h3>${t("Состояние источников")} <span class="setting-note" id="provider-note"></span></h3>
@@ -690,11 +715,13 @@ async function renderCollect() {
 
   // stage 30: one manual pass drives the provider tiles — while it runs the
   // active ones spin; afterwards a fresh last_ok_ms (bumped by the backend
-  // only on a clean pass) earns the green check.
+  // only on a clean pass) earns the green check. Stage 33.1: with no manual
+  // pass the SSE stream drives them instead — paintTiles() falls back to the
+  // closure ``pass``, callers may pass an explicit live/done state.
   let pass = null;
-  const paintTiles = () => {
-    $("#provider-tiles").innerHTML = providerTiles(st.providers, pass);
-    const enabled = st.providers.filter((p) => p.enabled).length;
+  const paintTiles = (p) => {
+    $("#provider-tiles").innerHTML = providerTiles(st.providers, p === undefined ? pass : p);
+    const enabled = st.providers.filter((p2) => p2.enabled).length;
     $("#provider-note").textContent = `${enabled} ${t("из")} ${st.providers.length} ${t("включено")}`;
   };
   paintTiles();
@@ -759,6 +786,101 @@ async function renderCollect() {
       btn.textContent = t("Запустить сбор");
     }
   });
+
+  // stage 33: live progress over SSE. The stream carries every pass — the
+  // manual one and the scheduler's — so the panel lights up on its own when
+  // a background pass runs while this view is open. The POST handler above
+  // stays the owner of the result card; the stream only drives this panel.
+  const cpState = {
+    active: false, passId: null, label: "", day: "",
+    total: 0, step: 0, current: null, warns: [], done: new Set(),
+  };
+  const cpRender = () => {
+    const el = $("#collect-live");
+    if (!el) return; // the view switched away mid-event
+    el.hidden = !cpState.active;
+    // stage 33.1: the provider tiles follow the same pass — per-source as its
+    // events land; back to the static view when no pass owns the stream
+    if (!cpState.active) { paintTiles(); return; }
+    const who = cpState.label && cpState.label !== "manual" ? " · " + cpState.label : "";
+    $("#cp-title").textContent = t("Идёт сбор данных…") + who;
+    $("#cp-meta").textContent = `${t("Шаг")} ${cpState.step} ${t("из")} ${cpState.total}` +
+      (cpState.current ? " · " + t("Источник:") + " " + cpState.current : "");
+    const pct = cpState.total ? Math.min(100, Math.round((cpState.step / cpState.total) * 100)) : 0;
+    $("#cp-fill").setAttribute("style", `width:${pct}%`);
+    $("#cp-warns").innerHTML = cpState.warns
+      .map((w) => `<div class="warn-item">${esc(w)}</div>`).join("");
+    paintTiles({ live: true, done: cpState.done, current: cpState.current });
+  };
+  const cpApply = (ev) => {
+    switch (ev.type) {
+      case "state": // snapshot on (re)connect: repaint from the hub's state
+        cpState.active = !!ev.active;
+        cpState.passId = ev.pass_id ?? null;
+        cpState.label = ev.label ?? "";
+        cpState.day = ev.day ?? "";
+        cpState.total = ev.total ?? 0;
+        cpState.step = ev.step ?? 0;
+        cpState.current = ev.current ?? null;
+        cpState.warns = [];
+        // the hub tracks which sources this pass already finished, so a
+        // mid-pass return repaints the tiles correctly without relying on
+        // the (bounded) recent-event tail
+        cpState.done = new Set(ev.done ?? []);
+        break;
+      case "begin": // a new pass takes over the display slot
+        cpState.active = true;
+        cpState.passId = ev.pass_id;
+        cpState.label = ev.label;
+        cpState.day = ev.day;
+        cpState.total = ev.total;
+        cpState.step = 0;
+        cpState.current = null;
+        cpState.warns = [];
+        cpState.done = new Set();
+        break;
+      case "phase":
+        if (ev.pass_id === cpState.passId) cpState.current = ev.current;
+        break;
+      case "source_done":
+        if (ev.pass_id === cpState.passId) {
+          cpState.step = ev.step ?? cpState.step + 1;
+          cpState.done.add(ev.name);
+          // ``current`` stays until the next phase, mirroring the hub's
+          // snapshot so a reconnect shows the same thing
+        }
+        break;
+      case "warning":
+        if (ev.pass_id === cpState.passId) cpState.warns.push(ev.text);
+        break;
+      case "done":
+      case "error":
+        if (ev.pass_id !== cpState.passId) break; // a stale overlapping pass
+        cpState.active = false;
+        if (ev.type === "error") {
+          toast(String(ev.error ?? ""), true);
+        } else if (cpState.label !== "manual" && ev.summary) {
+          // the manual pass toasts from its POST handler; a scheduler pass
+          // has no other voice, so the stream toasts for it
+          const s = ev.summary;
+          toast(`${t("Сбор завершён:")} ${fmtCount("games", s.games_written ?? 0)}, ` +
+            `${fmtCount("standingRows", s.standings_written ?? 0)} · ${cpState.label}`);
+        }
+        break;
+    }
+    cpRender();
+  };
+  if (typeof EventSource !== "undefined") {
+    collectES = new EventSource("/admin/collect/stream");
+    for (const type of ["state", "begin", "phase", "source_done", "warning", "done", "error"]) {
+      collectES.addEventListener(type, (e) => {
+        let ev;
+        try { ev = JSON.parse(e.data); } catch { return; }
+        cpApply(ev);
+      });
+    }
+  }
+  cpRender();
 }
 
 // ---------------------------------------------------------------- views: games (calendar)
@@ -1380,6 +1502,18 @@ const endpoints = () => [
     example: { day: "2026-12-16", leagues: ["hockey/khl", "soccer/rus.1"], games_written: 26, games_supplemented: 0, standings_written: 536, transfers_written: 41, warnings: [] },
   },
   {
+    method: "GET", path: "/admin/collect/progress",
+    desc: t("Снимок прогресса сбора: идёт ли проход сейчас, шаг/итого и хвост последних событий."),
+    params: [],
+    example: { type: "state", active: true, pass_id: "ab12cd34ef56", label: "scheduled", day: "2026-12-24", total: 3, step: 1, current: "espn", recent: [] },
+  },
+  {
+    method: "GET", path: "/admin/collect/stream",
+    desc: t("SSE-поток прогресса сбора: begin / phase / source_done / warning / done / error в реальном времени, включая пассы планировщика."),
+    params: [],
+    example: "event: source_done\ndata: {\"pass_id\": \"ab12cd34ef56\", \"name\": \"espn\", \"ms\": 1240, \"warnings\": 0}",
+  },
+  {
     method: "GET", path: "/admin/status",
     desc: t("Снимок для дашборда: счётчики БД, состояние провайдеров, настройки."),
     params: [],
@@ -1479,6 +1613,7 @@ async function render(view) {
   // a fresh view owns the screen: stop any live ticker and drop the previous
   // view's date pickers before it re-mounts its own (stage 28)
   stopLiveTicker();
+  stopCollectStream();
   for (const id of Object.keys(Pickers)) delete Pickers[id];
   const [title, sub] = viewMeta()[view];
   $("#view-title").textContent = title;

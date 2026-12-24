@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.collect import persist, persist_standings, persist_transfers
@@ -524,6 +525,137 @@ def test_admin_collect_endpoint(tmp_path, monkeypatch):
         assert state.provider == "sportsru"
         assert state.last_error is None
         assert state.last_ok_ms > 0
+
+
+# ------------------------------------------------------- progress hub (stage 33)
+
+
+async def test_collect_announces_progress(tmp_path, monkeypatch):
+    """collect() narrates its pass on the progress hub: begin → per-source
+    timings → done with the summary; the total counts only the assigned
+    providers plus the transfers step when one is planned."""
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "pr.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+    from app.services import collector
+    from app.services.progress import progress
+
+    class FakeSource:
+        name = "sportsru"
+
+        def supports(self, league_id: str) -> bool:
+            return league_id == "soccer/rus.1"
+
+        async def fetch(self, leagues, day):
+            return _sample_result()
+
+        async def fetch_standings(self, league_id):
+            return _standings_table("2026/2027")
+
+    monkeypatch.setattr(collector, "get_sources", lambda: [FakeSource()])
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    session.close()
+    progress.reset()
+    try:
+        summary = await collector.collect(day="2026-12-16", standings=True,
+                                          label="manual")
+        events = list(progress.recent)
+        assert next(e["type"] for e in events) == "begin"
+        assert events[-1]["type"] == "done"
+        begin = events[0]
+        assert begin["label"] == "manual"
+        assert begin["day"] == "2026-12-16"
+        # FakeSource has no fetch_transfers, so the transfers step is not planned
+        assert begin["total"] == 1
+        done_events = [e for e in events if e["type"] == "source_done"]
+        assert len(done_events) == 1
+        assert done_events[0]["name"] == "sportsru"
+        assert done_events[0]["ms"] >= 0
+        assert done_events[0]["step"] == 1
+        assert events[-1]["label"] == "manual"
+        assert events[-1]["summary"]["games_written"] == summary["games_written"]
+        assert progress.snapshot()["active"] is False
+    finally:
+        progress.reset()
+
+
+async def test_collect_reports_crash_on_hub(tmp_path, monkeypatch):
+    """A provider blowing up mid-pass closes the pass as an error event and
+    re-raises — the hub must not stay 'active' after a crash."""
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "cr.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+    from app.services import collector
+    from app.services.progress import progress
+
+    class BrokenSource:
+        name = "sportsru"
+
+        def supports(self, league_id: str) -> bool:
+            return league_id == "soccer/rus.1"
+
+        async def fetch(self, leagues, day):
+            raise RuntimeError("boom")
+
+        async def fetch_standings(self, league_id):
+            return None
+
+    monkeypatch.setattr(collector, "get_sources", lambda: [BrokenSource()])
+    session = get_session()
+    models.Base.metadata.create_all(bind=db.get_engine())
+    session.close()
+    progress.reset()
+    try:
+        with pytest.raises(RuntimeError, match="boom"):
+            await collector.collect(day="2026-12-16", standings=False)
+        events = list(progress.recent)
+        assert events[-1]["type"] == "error"
+        assert "boom" in events[-1]["error"]
+        assert progress.snapshot()["active"] is False
+    finally:
+        progress.reset()
+
+
+def test_admin_progress_and_stream_endpoints(tmp_path, monkeypatch):
+    """GET /admin/collect/progress answers a state snapshot; GET
+    /admin/collect/stream is an SSE response whose first frame is the state."""
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "ad.db"))
+    from app import config
+    config.get_settings.cache_clear()
+    from app import db
+    db._engine = None
+    db._SessionLocal = None
+    from app.services.progress import progress
+
+    progress.reset()
+    try:
+        with TestClient(app) as client:
+            resp = client.get("/admin/collect/progress")
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["type"] == "state"
+            assert body["active"] is False
+
+            with client.stream("GET", "/admin/collect/stream") as stream:
+                assert stream.status_code == 200
+                assert stream.headers["content-type"].startswith("text/event-stream")
+                assert stream.headers["x-accel-buffering"] == "no"
+                first = next(stream.iter_text())
+                assert first.startswith("event: state\n")
+                # the payload must carry its own type: the UI reducer switches
+                # on ev.type, and a typeless snapshot silently fails to repaint
+                # the panel when a viewer returns to the view mid-pass
+                assert '"type": "state"' in first
+                assert '"active": false' in first
+    finally:
+        progress.reset()
 
 
 # ------------------------------------------------------------- transfers (stage 32)

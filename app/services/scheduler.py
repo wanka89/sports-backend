@@ -68,7 +68,8 @@ class CollectionScheduler:
             session.close()
         standings = wants_standings and standings_on
         for day in days:
-            summary = await collector.collect(day=day.isoformat(), standings=standings)
+            summary = await collector.collect(day=day.isoformat(), standings=standings,
+                                              label=name)
             log.info(
                 "scheduler %s pass day=%s games=%d supplemented=%d standings=%d warnings=%d",
                 name, day.isoformat(), summary["games_written"],

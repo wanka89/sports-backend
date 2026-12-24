@@ -562,6 +562,16 @@ html, body {
 }
 .collect-progress .spinner { width: 14px; height: 14px; }
 
+/* stage 33: live progress panel on the collect view, fed by the SSE stream
+   (scheduler passes light it up too); hidden while nothing is collecting */
+.collect-live[hidden] { display: none; }
+.cp-head { display: flex; align-items: center; gap: 10px; font-size: 14px; flex-wrap: wrap; }
+.cp-head .spinner { width: 14px; height: 14px; }
+.cp-head .pill { margin-left: auto; }
+.cp-bar { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 10px; overflow: hidden; }
+.cp-fill { height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width 0.3s ease; }
+.cp-warns:not(:empty) { margin-top: 10px; }
+
 /* stage 30: manual-collection result — stat tiles + collapsible warnings */
 .result-grid {
   display: grid;

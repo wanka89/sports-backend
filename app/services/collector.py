@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import time
 from collections.abc import Mapping
 
 from sqlalchemy.orm import Session
@@ -38,6 +39,7 @@ from app.core.sources import (
 )
 from app.core.sources.base import Source, SourceBlockedError, SourceResult
 from app.db import get_session
+from app.services.progress import progress
 from app.services.runtime_settings import get_provider_flags, get_scope
 
 log = logging.getLogger(__name__)
@@ -241,7 +243,8 @@ def _blocked_names(session: Session, sources: dict[str, Source]) -> set[str]:
     return blocked
 
 
-async def collect(day: str | None = None, standings: bool | None = None) -> dict:
+async def collect(day: str | None = None, standings: bool | None = None,
+                  label: str = "manual") -> dict:
     """One collection pass over the active sources; returns a summary dict.
 
     Each league is fetched from exactly one provider for games and one for
@@ -256,6 +259,10 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
     pull data nobody asked for. ``collect_transfers`` gates the separate
     football transfers feed (stage 32). With ``frontend_only`` on, the pass
     shrinks to the leagues the frontend registered via /frontend/subscriptions.
+
+    ``label`` names the pass for the progress hub (stage 33): "manual" for
+    the admin trigger, the scheduler pass name ("live"/"scheduled"/
+    "history") for background runs.
     """
     if day is None:
         day = moscow_today().isoformat()
@@ -312,33 +319,81 @@ async def collect(day: str | None = None, standings: bool | None = None) -> dict
             assigned.update(lids)
         summary["leagues"] = sorted(assigned)
 
-        # one pass per provider over its assigned slice; pool order keeps the
-        # run deterministic (in a healthy pass only owners run — backups get
-        # empty slices and are skipped).
-        for provider in _SOURCE_POOL:
-            source = sources.get(provider)
-            if source is None:
-                continue
-            games = games_map.get(provider, [])
-            tables = standings_map.get(provider, [])
-            if not games and not tables:
-                continue
-            await _collect_one(session, source, day, games, tables, summary, scope,
-                               sources=sources, blocked=frozenset(blocked))
+        # stage 33: announce the pass on the progress hub once the plan is
+        # known — total counts the sources that will actually run, plus the
+        # transfers step when sportsru serves it this pass.
+        planned = sum(
+            1 for provider in _SOURCE_POOL
+            if provider in sources
+            and (games_map.get(provider) or standings_map.get(provider))
+        )
+        transfers_planned = bool(
+            scope["collect_transfers"]
+            and "sportsru" in sources
+            and "sportsru" not in blocked
+            and getattr(sources["sportsru"], "fetch_transfers", None)
+        )
+        if transfers_planned:
+            planned += 1
+        pass_id = progress.begin(label, day, standings, planned)
 
-        # stage 32: transfers — a news-style feed, not part of the per-league
-        # game assignment, so it runs as its own step after the provider loop.
-        # Gated by its own scope flag; only sports.ru has a transfers feed.
-        if scope["collect_transfers"]:
-            await _collect_transfers(session, sources, blocked, league_ids, summary)
+        try:
+            # one pass per provider over its assigned slice; pool order keeps the
+            # run deterministic (in a healthy pass only owners run — backups get
+            # empty slices and are skipped).
+            for provider in _SOURCE_POOL:
+                source = sources.get(provider)
+                if source is None:
+                    continue
+                games = games_map.get(provider, [])
+                tables = standings_map.get(provider, [])
+                if not games and not tables:
+                    continue
+                progress.step(pass_id, provider)
+                warn_before = len(summary["warnings"])
+                t0 = time.monotonic()
+                await _collect_one(session, source, day, games, tables, summary, scope,
+                                   sources=sources, blocked=frozenset(blocked))
+                _note_new(summary, warn_before, pass_id)
+                progress.source_done(
+                    pass_id, provider, int((time.monotonic() - t0) * 1000),
+                    warnings=len(summary["warnings"]) - warn_before,
+                )
 
-        # stage 20b: language/logo enrichment — runs on every pass, idempotent,
-        # so clubs from earlier passes catch up too (cheap: dict lookups).
-        summary["clubs_enriched"] = club_lang.enrich_clubs(session)
+            # stage 32: transfers — a news-style feed, not part of the per-league
+            # game assignment, so it runs as its own step after the provider loop.
+            # Gated by its own scope flag; only sports.ru has a transfers feed.
+            if scope["collect_transfers"]:
+                if transfers_planned:
+                    progress.step(pass_id, "transfers")
+                    warn_before = len(summary["warnings"])
+                    t0 = time.monotonic()
+                await _collect_transfers(session, sources, blocked, league_ids, summary)
+                if transfers_planned:
+                    _note_new(summary, warn_before, pass_id)
+                    progress.source_done(
+                        pass_id, "transfers", int((time.monotonic() - t0) * 1000),
+                        warnings=len(summary["warnings"]) - warn_before,
+                    )
+
+            # stage 20b: language/logo enrichment — runs on every pass, idempotent,
+            # so clubs from earlier passes catch up too (cheap: dict lookups).
+            summary["clubs_enriched"] = club_lang.enrich_clubs(session)
+        except BaseException as exc:
+            progress.finish(pass_id, error=str(exc) or type(exc).__name__)
+            raise
+        progress.finish(pass_id, summary=summary)
     finally:
         session.close()
 
     return summary
+
+
+def _note_new(summary: dict, start: int, pass_id: str) -> None:
+    """Forward warnings raised since index ``start`` to the progress hub
+    (stage 33) so the console shows problems while the pass runs."""
+    for warn in summary["warnings"][start:]:
+        progress.note(pass_id, warn)
 
 
 def _transfers_leagues(league_ids: list[str]) -> list[str]:

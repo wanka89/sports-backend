@@ -67,10 +67,10 @@ async def test_oversize_response_is_rejected(monkeypatch):
 
 
 async def test_scheduler_runs_due_passes(monkeypatch):
-    calls: list[tuple[str, bool]] = []
+    calls: list[tuple[str, bool, str]] = []
 
-    async def fake_collect(day=None, standings=True):
-        calls.append((day, standings))
+    async def fake_collect(day=None, standings=True, label="manual"):
+        calls.append((day, standings, label))
         return {"day": day, "games_written": 0, "standings_written": 0,
                 "games_supplemented": 0, "warnings": [], "leagues": []}
 
@@ -100,6 +100,8 @@ async def test_scheduler_runs_due_passes(monkeypatch):
     fired = await sched._tick(1000.0)
     assert fired == ["live", "scheduled", "history"]
     assert len(calls) == 4  # live: today, scheduled: today+tomorrow, history: yesterday
+    # stage 33: each pass names itself on the progress hub
+    assert [c[2] for c in calls] == ["live", "scheduled", "scheduled", "history"]
 
     today = collector.moscow_today()  # stage 27: the scheduler runs on Moscow days
     days = {c[0] for c in calls}

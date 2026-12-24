@@ -41,8 +41,17 @@ const env = {
   max_response_bytes: 4000000, http_timeout_seconds: 20
 };
 const scope = {collect_games:true, collect_standings:true, collect_clubs:true, collect_transfers:true, frontend_only:false};
+// stage 33: EventSource mock — records instances so the test can fire
+// fake progress events at the collect view's live panel
+const esInstances = [];
+class EventSource {
+  constructor(url) { this.url = url; this.listeners = {}; esInstances.push(this); }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  close() { this.closed = true; }
+  fire(type, data) { for (const fn of (this.listeners[type] || [])) fn({ data: JSON.stringify(data) }); }
+}
 const context = vm.createContext({
-  document, AbortController, DOMException, console, setTimeout, clearTimeout,
+  document, AbortController, DOMException, console, setTimeout, clearTimeout, EventSource,
   localStorage: {
     getItem: key => store.get(key),
     setItem: (key, value) => store.set(key, value),
@@ -168,6 +177,48 @@ async function main() {
     await new Promise(resolve => setImmediate(resolve));
     assert.match(element("#toast").textContent, language === "ru" ? /сохранено/ : /saved/);
   }
+  // stage 33: the SSE progress panel — a scheduler pass lights it up and a
+  // done event hides it again (and toasts, since the POST handler is silent
+  // for background passes); renderCollect attaches one stream per render.
+  clearTimeout(run("toast._timer")); // the settings toast from the loop above
+  run('lang = "en"');
+  nodes.clear();
+  await run('render("collect")');
+  const es = esInstances.at(-1);
+  assert.equal(es.url, "/admin/collect/stream");
+  es.fire("state", {type:"state", active:false, recent:[]});
+  assert.equal(element("#collect-live").hidden, true);
+  es.fire("begin", {type:"begin", pass_id:"p1", label:"scheduled", day:"2026-12-24",
+                    standings:true, total:2, step:0, current:null});
+  assert.equal(element("#collect-live").hidden, false);
+  assert.match(element("#cp-title").textContent, /scheduled/);
+  // stage 33.1: the provider tiles follow the same pass — before any source
+  // starts they wait; a phase flips that provider to running, source_done to
+  // done (the mock has a single enabled provider: espn)
+  assert.match(element("#provider-tiles").innerHTML, /waiting/);
+  es.fire("phase", {type:"phase", pass_id:"p1", current:"espn"});
+  assert.match(element("#provider-tiles").innerHTML, /running/);
+  es.fire("phase", {type:"phase", pass_id:"p1", current:"sportsru"});
+  es.fire("source_done", {type:"source_done", pass_id:"p1", name:"sportsru",
+                          ms:1240, warnings:1, step:1, total:2});
+  es.fire("warning", {type:"warning", pass_id:"p1", text:"slow provider"});
+  assert.match(element("#cp-meta").textContent, /Step 1 of 2/);
+  assert.match(element("#cp-meta").textContent, /sportsru/);
+  assert.match(element("#cp-warns").innerHTML, /slow provider/);
+  es.fire("phase", {type:"phase", pass_id:"p1", current:"espn"});
+  es.fire("source_done", {type:"source_done", pass_id:"p1", name:"espn",
+                          ms:900, warnings:0, step:2, total:2});
+  assert.match(element("#provider-tiles").innerHTML, /done/);
+  es.fire("done", {type:"done", pass_id:"p1", label:"scheduled",
+                   summary:{games_written:1, standings_written:2, transfers_written:0, warnings:[]},
+                   error:null});
+  assert.equal(element("#collect-live").hidden, true);
+  assert.match(element("#toast").textContent, /scheduled/);
+  // …and back to the static view when the pass ends
+  assert.match(element("#provider-tiles").innerHTML, /not run yet/);
+  // switching views closes the stream so a background tab holds nothing open
+  await run('render("overview")');
+  assert.equal(es.closed, true);
   clearTimeout(run("toast._timer"));
 
   // stage 31: theme toggle — the manual pick persists, and auto-follow only
