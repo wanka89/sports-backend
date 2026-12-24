@@ -1,7 +1,9 @@
 """Round-trip test: a fake SourceResult -> persist -> query via the API."""
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -583,10 +585,38 @@ async def test_collect_announces_progress(tmp_path, monkeypatch):
         progress.reset()
 
 
-async def test_collect_reports_crash_on_hub(tmp_path, monkeypatch):
-    """A provider blowing up mid-pass closes the pass as an error event and
-    re-raises — the hub must not stay 'active' after a crash."""
-    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "cr.db"))
+class _SleepySource:
+    """Fake source owning one league; sleeps, fails, or returns a canned
+    result — building block for the stage-35 parallel-pass tests."""
+
+    def __init__(self, name: str, league: str, *, delay: float = 0.0,
+                 error: Exception | None = None,
+                 result: SourceResult | None = None):
+        self.name = name
+        self._league = league
+        self._delay = delay
+        self._error = error
+        self._result = result
+
+    def supports(self, league_id: str) -> bool:
+        return league_id == self._league
+
+    async def fetch(self, leagues, day):
+        await asyncio.sleep(self._delay)
+        if self._error is not None:
+            raise self._error
+        return self._result or SourceResult(provider=self.name, games=[])
+
+    async def fetch_standings(self, league_id):
+        return None
+
+
+def _stage35_env(tmp_path, monkeypatch, sources):
+    """Throwaway DB + fake source list + fresh progress hub.
+
+    Returns the ``(collector, progress)`` modules to drive/assert against.
+    """
+    monkeypatch.setenv("SPORTS_DATABASE_URL", "sqlite:///" + str(tmp_path / "par.db"))
     from app import config
     config.get_settings.cache_clear()
     from app import db
@@ -594,24 +624,89 @@ async def test_collect_reports_crash_on_hub(tmp_path, monkeypatch):
     db._SessionLocal = None
     from app.services import collector
     from app.services.progress import progress
-
-    class BrokenSource:
-        name = "sportsru"
-
-        def supports(self, league_id: str) -> bool:
-            return league_id == "soccer/rus.1"
-
-        async def fetch(self, leagues, day):
-            raise RuntimeError("boom")
-
-        async def fetch_standings(self, league_id):
-            return None
-
-    monkeypatch.setattr(collector, "get_sources", lambda: [BrokenSource()])
+    monkeypatch.setattr(collector, "get_sources", lambda: sources)
     session = get_session()
     models.Base.metadata.create_all(bind=db.get_engine())
     session.close()
     progress.reset()
+    return collector, progress
+
+
+async def test_collect_providers_run_in_parallel(tmp_path, monkeypatch):
+    """Stage 35: providers within one pass run concurrently — the wall time
+    is the slowest provider, not the sum (two 0.4 s sources finish in ~0.4 s;
+    the old sequential loop needed ~0.8 s)."""
+    sources = [
+        _SleepySource("sportsru", "hockey/nhl", delay=0.4),
+        _SleepySource("championat", "soccer/rus.1", delay=0.4),
+    ]
+    collector, progress = _stage35_env(tmp_path, monkeypatch, sources)
+    try:
+        t0 = time.monotonic()
+        summary = await collector.collect(day="2026-12-16", standings=False)
+        elapsed = time.monotonic() - t0
+        assert elapsed < 0.7, f"providers ran sequentially ({elapsed:.2f}s ≥ 0.8s expected)"
+        assert elapsed >= 0.35, "a pass faster than its own slowest source is suspicious"
+        assert summary["games_written"] == 0
+        assert progress.snapshot()["active"] is False
+    finally:
+        progress.reset()
+
+
+async def test_collect_merges_warnings_in_pool_order(tmp_path, monkeypatch):
+    """Stage 35: results merge deterministically — the summary lists the
+    warnings in ``_SOURCE_POOL`` order even when the pool-earlier provider
+    finishes last (sportsru fails slowly, championat fails fast)."""
+    slow = _SleepySource("sportsru", "hockey/nhl", delay=0.25,
+                         error=RuntimeError("slow-boom"))
+    fast = _SleepySource("championat", "soccer/rus.1",
+                         error=RuntimeError("fast-boom"))
+    collector, progress = _stage35_env(tmp_path, monkeypatch, [slow, fast])
+    try:
+        summary = await collector.collect(day="2026-12-16", standings=False)
+        slow_at = next(i for i, w in enumerate(summary["warnings"]) if "slow-boom" in w)
+        fast_at = next(i for i, w in enumerate(summary["warnings"]) if "fast-boom" in w)
+        assert slow_at < fast_at, "warnings must merge in pool order, not completion order"
+        events = list(progress.recent)
+        assert events[-1]["type"] == "done"
+    finally:
+        progress.reset()
+
+
+async def test_collect_provider_crash_is_isolated(tmp_path, monkeypatch):
+    """Stage 35 (deliberate change vs. the sequential loop): a provider
+    raising mid-pass costs only its own slice — a warning in the summary —
+    while the other providers still finish and the pass closes 'done'."""
+    broken = _SleepySource("championat", "soccer/rus.1", error=RuntimeError("boom"))
+    good = _SleepySource(
+        "sportsru", "hockey/khl",
+        result=_khl_result("sportsru", "1", "2", "Ак Барс", "Трактор"))
+    collector, progress = _stage35_env(tmp_path, monkeypatch, [broken, good])
+    try:
+        summary = await collector.collect(day="2026-12-16", standings=False)
+        assert summary["games_written"] == 1, "the healthy provider must still persist"
+        assert any("boom" in w for w in summary["warnings"])
+        events = list(progress.recent)
+        assert events[-1]["type"] == "done"
+        assert progress.snapshot()["active"] is False
+    finally:
+        progress.reset()
+
+
+async def test_collect_reports_crash_on_hub(tmp_path, monkeypatch):
+    """A failure *outside* the provider loop (here: the club-enrichment step)
+    still closes the pass as an error event and re-raises — the hub must not
+    stay 'active' after a crash. Since stage 35 a broken *provider* no longer
+    sinks the pass (test_collect_provider_crash_is_isolated)."""
+    good = _SleepySource(
+        "sportsru", "hockey/khl",
+        result=_khl_result("sportsru", "1", "2", "Ак Барс", "Трактор"))
+    collector, progress = _stage35_env(tmp_path, monkeypatch, [good])
+
+    def boom(_session):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(collector.club_lang, "enrich_clubs", boom)
     try:
         with pytest.raises(RuntimeError, match="boom"):
             await collector.collect(day="2026-12-16", standings=False)

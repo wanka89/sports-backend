@@ -1,6 +1,8 @@
 ﻿"""Stage 26: cross-source score supplementation — pure merge logic."""
 from __future__ import annotations
 
+import asyncio
+
 from app.core import supplement
 from app.core.sources.base import GameRecord, SideRecord
 
@@ -249,6 +251,52 @@ async def test_collect_survives_blocked_supplement(tmp_path, monkeypatch):
     assert state is not None and state.blocked_until_ms > 0
     row = session.get(models.Game, "matchtv:hockey:552669751")
     assert row.state == "live" and row.home_score is None
+    session.close()
+
+
+class _KhlOwner:
+    """A second, unrelated owner running in the same pass — stage 35 runs
+    providers concurrently, so its persist interleaves with the supplement
+    round-trip of the MHL owner."""
+
+    name = "sportsru"
+
+    def supports(self, league_id: str) -> bool:
+        return league_id == "hockey/khl"
+
+    async def fetch(self, leagues, day):
+        await asyncio.sleep(0.05)
+        return SourceResult(provider=self.name, games=[
+            _game("khl:7", "hockey/khl", self.name, "post", "5", "1",
+                  home="Ак Барс", away="Трактор")])
+
+    async def fetch_standings(self, league_id):
+        return None
+
+
+async def test_parallel_owners_supplement_independently(tmp_path, monkeypatch):
+    """Stage 35 regression: with providers running concurrently, a supplement
+    fetch still merges into its own owner's *in-memory* result — it never
+    reads rows another provider just persisted, and the other owner's games
+    land untouched alongside."""
+    _db_setup(tmp_path, monkeypatch)
+    supp = _supp_source("championat")
+    monkeypatch.setattr(collector, "get_sources",
+                        lambda: [OwnerSource(), supp, _KhlOwner()])
+
+    summary = await collector.collect(day="2026-12-22", standings=False)
+
+    assert summary["games_supplemented"] == 1
+    assert summary["games_written"] == 2  # both owners' games, each exactly once
+    assert supp.calls == [([MHL], "2026-12-22")]  # one batched call, owner leagues only
+    assert not any("supplement" in w for w in summary["warnings"])
+
+    session = get_session()
+    supp_row = session.get(models.Game, "matchtv:hockey:552669751")
+    assert supp_row.home_score == "3" and supp_row.away_score == "2"
+    assert supp_row.state == "post" and supp_row.winner == "home"
+    khl_row = session.get(models.Game, "sportsru:khl:7")
+    assert khl_row is not None and khl_row.home_score == "5"
     session.close()
 
 

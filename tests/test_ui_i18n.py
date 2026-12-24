@@ -211,12 +211,17 @@ async function main() {
                     standings:true, total:2, step:0, current:null});
   assert.equal(element("#collect-live").hidden, false);
   assert.match(element("#cp-title").textContent, /scheduled/);
+  // stage 35: the meta line notes the providers run in parallel (the mock
+  // status has a single enabled provider: espn → "1 provider in parallel")
+  assert.match(element("#cp-meta").textContent, /in parallel/);
   // stage 33.1: the provider tiles follow the same pass — before any source
   // starts they wait; a phase flips that provider to running, source_done to
-  // done (the mock has a single enabled provider: espn)
+  // done
   assert.match(element("#provider-tiles").innerHTML, /waiting/);
   es.fire("phase", {type:"phase", pass_id:"p1", current:"espn"});
   assert.match(element("#provider-tiles").innerHTML, /running/);
+  // stage 35: a second phase lands before the first source_done — two
+  // providers are in flight at once, and the reducer must not flinch
   es.fire("phase", {type:"phase", pass_id:"p1", current:"sportsru"});
   es.fire("source_done", {type:"source_done", pass_id:"p1", name:"sportsru",
                           ms:1240, warnings:1, step:1, total:2});

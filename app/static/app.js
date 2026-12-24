@@ -795,6 +795,9 @@ async function renderCollect() {
     active: false, passId: null, label: "", day: "",
     total: 0, step: 0, current: null, warns: [], done: new Set(),
   };
+  // stage 35: providers run concurrently inside a pass — the meta line says
+  // so, because a plain step counter reads like a sequential queue
+  const parallelN = st.providers.filter((p) => p.enabled).length;
   const cpRender = () => {
     const el = $("#collect-live");
     if (!el) return; // the view switched away mid-event
@@ -805,7 +808,8 @@ async function renderCollect() {
     const who = cpState.label && cpState.label !== "manual" ? " · " + cpState.label : "";
     $("#cp-title").textContent = t("Идёт сбор данных…") + who;
     $("#cp-meta").textContent = `${t("Шаг")} ${cpState.step} ${t("из")} ${cpState.total}` +
-      (cpState.current ? " · " + t("Источник:") + " " + cpState.current : "");
+      (cpState.current ? " · " + t("Источник:") + " " + cpState.current : "") +
+      (parallelN ? ` · ${fmtCount("providers", parallelN)} ${t("параллельно")}` : "");
     const pct = cpState.total ? Math.min(100, Math.round((cpState.step / cpState.total) * 100)) : 0;
     $("#cp-fill").setAttribute("style", `width:${pct}%`);
     $("#cp-warns").innerHTML = cpState.warns
@@ -1552,7 +1556,7 @@ const endpoints = () => [
   },
   {
     method: "POST", path: "/admin/collect",
-    desc: t("Ручной запуск сбора. Провайдеры дёргаются только отсюда и от планировщика."),
+    desc: t("Ручной запуск сбора. Провайдеры дёргаются только отсюда и от планировщика и внутри пасса выполняются параллельно; ошибка одного источника — warning, остальные продолжают."),
     params: [
       { name: "day", desc: t("необязательно YYYY-MM-DD; пусто = сегодня") },
       { name: "standings", desc: t("необязательно true/false; пусто = следовать настройке «Турнирные таблицы»") },

@@ -12,9 +12,17 @@ Used by the manual admin endpoint; the scheduler (stage 4) calls the same
 function on its cadences. The DB session is synchronous while sources are
 async — sqlite with ``check_same_thread=False`` makes that safe within a
 single coroutine.
+
+Stage 35: within one pass the providers run *concurrently* (``asyncio.gather``
+over the pool), so the wall time is the slowest provider instead of the sum.
+The session invariant above still holds: every sync session op runs inside one
+synchronous block of a provider coroutine — no coroutine holds pending state
+across an ``await`` — so the shared session serialises on the event loop and
+no commit can flush another coroutine's half-built rows.
 """
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import logging
 import time
@@ -251,6 +259,8 @@ async def collect(day: str | None = None, standings: bool | None = None,
     standings (stage-9 assignment). A provider blocked from an earlier pass
     is skipped; its leagues fall through to the next provider in the chain.
     A provider switched off in the runtime settings is skipped entirely.
+    Within one pass the providers run concurrently (stage 35); a provider
+    failing mid-pass only costs its own slice (a warning, not a dead pass).
 
     ``standings=None`` defers to the runtime scope (``collect_standings``);
     an explicit True/False overrides it (manual admin trigger). The scope's
@@ -338,9 +348,40 @@ async def collect(day: str | None = None, standings: bool | None = None,
         pass_id = progress.begin(label, day, standings, planned)
 
         try:
-            # one pass per provider over its assigned slice; pool order keeps the
-            # run deterministic (in a healthy pass only owners run — backups get
-            # empty slices and are skipped).
+            # stage 35: providers run concurrently — the wall time of a pass
+            # is the slowest provider instead of the sum of all. Each
+            # coroutine owns a local delta (own warnings list + counters);
+            # the deltas merge into the shared summary in _SOURCE_POOL order
+            # after gather, so the result never depends on interleaving. A
+            # provider raising an unexpected exception degrades to a warning —
+            # one broken source must not sink the whole pass (deliberate
+            # change vs. the old sequential loop). The shared DB session
+            # stays safe: persist/persist_standings never await mid-way, so
+            # no coroutine can observe another's half-built rows (module
+            # docstring).
+            async def _provider_pass(provider: str, source: Source,
+                                     games: list[str], tables: list[str]) -> dict:
+                delta: dict = {"warnings": [], "games_written": 0,
+                               "games_supplemented": 0, "standings_written": 0}
+                progress.step(pass_id, provider)
+                t0 = time.monotonic()
+                try:
+                    await _collect_one(session, source, day, games, tables, delta, scope,
+                                       sources=sources, blocked=frozenset(blocked))
+                except SourceBlockedError as exc:
+                    delta["warnings"].append(f"{source.name} blocked: {exc}")
+                except Exception as exc:  # noqa: BLE001 - isolate one bad provider
+                    log.warning("collect: %s failed: %s", source.name, exc)
+                    delta["warnings"].append(f"{source.name} failed: {exc}")
+                for warn in delta["warnings"]:
+                    progress.note(pass_id, warn)
+                progress.source_done(
+                    pass_id, provider, int((time.monotonic() - t0) * 1000),
+                    warnings=len(delta["warnings"]),
+                )
+                return delta
+
+            coros = []
             for provider in _SOURCE_POOL:
                 source = sources.get(provider)
                 if source is None:
@@ -349,16 +390,15 @@ async def collect(day: str | None = None, standings: bool | None = None,
                 tables = standings_map.get(provider, [])
                 if not games and not tables:
                     continue
-                progress.step(pass_id, provider)
-                warn_before = len(summary["warnings"])
-                t0 = time.monotonic()
-                await _collect_one(session, source, day, games, tables, summary, scope,
-                                   sources=sources, blocked=frozenset(blocked))
-                _note_new(summary, warn_before, pass_id)
-                progress.source_done(
-                    pass_id, provider, int((time.monotonic() - t0) * 1000),
-                    warnings=len(summary["warnings"]) - warn_before,
-                )
+                coros.append(_provider_pass(provider, source, games, tables))
+            deltas = await asyncio.gather(*coros)
+
+            # deterministic merge: pool order, not completion order
+            for delta in deltas:
+                summary["games_written"] += delta["games_written"]
+                summary["games_supplemented"] += delta["games_supplemented"]
+                summary["standings_written"] += delta["standings_written"]
+                summary["warnings"].extend(delta["warnings"])
 
             # stage 32: transfers — a news-style feed, not part of the per-league
             # game assignment, so it runs as its own step after the provider loop.

@@ -6,6 +6,7 @@ lives in test_collect.py.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -93,6 +94,39 @@ async def test_newest_pass_owns_display(hub):
     assert hub.snapshot()["active"] is False
     types = [e["type"] for e in _drain(queue)]
     assert types == ["begin", "begin", "source_done", "done", "done"]
+
+
+async def test_parallel_provider_steps_stay_consistent(hub):
+    """Stage 35: providers run concurrently — several phase events land
+    before the first source_done; the step counter still advances once per
+    finished source and the snapshot stays coherent for a mid-pass viewer."""
+    queue = await hub.subscribe()
+    pid = hub.begin("scheduled", "2026-12-24", False, 3)
+
+    async def run(name: str, delay: float) -> None:
+        hub.step(pid, name)  # the collector coroutine's opening move
+        await asyncio.sleep(delay)
+        hub.source_done(pid, name, int(delay * 1000))
+
+    # completion order deliberately differs from start order
+    await asyncio.gather(run("sportsru", 0.05), run("championat", 0.01),
+                         run("espn", 0.03))
+
+    snap = hub.snapshot()
+    assert snap["active"] is True
+    assert snap["step"] == 3 and snap["total"] == 3
+    assert snap["done"] == ["championat", "espn", "sportsru"]  # completion order
+    assert snap["current"] == "espn"  # the last provider to *start* owns current
+
+    events = _drain(queue)
+    assert [e["type"] for e in events] == [
+        "begin", "phase", "phase", "phase",
+        "source_done", "source_done", "source_done",
+    ]
+    assert [e["name"] for e in events if e["type"] == "source_done"] == [
+        "championat", "espn", "sportsru",
+    ]
+    assert events[-1]["step"] == 3 and events[-1]["total"] == 3
 
 
 async def test_sse_frames_and_ping(hub):
