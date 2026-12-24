@@ -1272,6 +1272,25 @@ const scopeConfig = () => [
   },
 ];
 
+// stage 34: runtime cadences for the scheduler passes (minutes in the UI)
+const intervalConfig = () => [
+  {
+    key: "live",
+    title: t("Интервал live-счёта"),
+    desc: t("Как часто обновлять live-счёт сегодняшних игр."),
+  },
+  {
+    key: "scheduled",
+    title: t("Интервал расписания"),
+    desc: t("Как часто обновлять календарь (сегодня и завтра) и таблицы."),
+  },
+  {
+    key: "history",
+    title: t("Интервал истории"),
+    desc: t("Как часто подтягивать итоги вчерашних игр, чистить старое и ремонтировать зависшие live-матчи."),
+  },
+];
+
 const providerConfig = () => [
   {
     key: "provider_sportsru",
@@ -1321,12 +1340,32 @@ function toggleRow(key, title, desc, on, changed) {
 
 async function renderSettings() {
   const data = await api("/admin/settings");
-  const { scope, defaults, providers, retention_days, env } = data;
+  const { scope, defaults, providers, retention_days, auto_collect, intervals, env } = data;
 
   const scopeRows = scopeConfig().map((row) => toggleRow(row.key, row.title, row.desc, scope[row.key], scope[row.key] !== defaults[row.key])).join("");
   const providerRows = providerConfig().map((row) => {
     const on = providers[row.name] ?? true;
     return toggleRow(row.key, row.title, row.desc, on, !on); // off = changed from default
+  }).join("");
+  // stage 34: the schedule card — auto switch + per-pass cadences in minutes
+  const minute = (sec) => Math.max(1, Math.round(sec / 60));
+  const envMin = {
+    live: minute(env.live_poll_seconds),
+    scheduled: minute(env.scheduled_poll_seconds),
+    history: minute(env.history_poll_seconds),
+  };
+  const autoRow = toggleRow(
+    "auto_collect", t("Автосбор данных"),
+    t("Планировщик выполняет проходы по расписанию; выключение останавливает только автоматический сбор — ручная кнопка «Запустить сбор» работает всегда."),
+    auto_collect, !auto_collect,
+  );
+  const intervalRows = intervalConfig().map((row) => {
+    const cur = minute(intervals[row.key] ?? envMin[row.key] * 60);
+    return `<div class="setting-row">
+      <label class="setting-title" for="interval-${row.key}">${esc(row.title)}</label>
+      <input type="number" id="interval-${row.key}" data-interval="${row.key}" min="1" max="1440" step="1" value="${cur}">
+      <span class="setting-desc">${esc(row.desc)} ${t("По умолчанию")}: ${fmtDur(envMin[row.key] * 60)}.${cur !== envMin[row.key] ? ` <span class="tag">${t("изменено")}</span>` : ""}</span>
+    </div>`;
   }).join("");
 
   $("#view").innerHTML = `
@@ -1340,15 +1379,18 @@ async function renderSettings() {
       </div>
     </div>
     <div class="card card-gap">
+      <h3>${t("Расписание сбора")} <span class="setting-note">${t("применяется сразу — планировщик перечитывает настройки каждый тик")}</span></h3>
+      <div id="auto-rows">${autoRow}</div>
+      <div id="interval-rows">${intervalRows}</div>
+    </div>
+    <div class="card card-gap">
       <h3>${t("Источники")} <span class="setting-note">${t("выключение источника останавливает его сбор; его лиги уходят следующему в цепочке")}</span></h3>
       <div id="provider-rows">${providerRows}</div>
     </div>
     <div class="card card-gap">
       <h3>${t("Темп и вежливость")} <span class="setting-note">${t("задаётся в .env, изменение — только с рестартом")}</span></h3>
       <div class="provider-row"><span class="provider-name">${t("Планировщик")}</span>
-        <span class="provider-meta">${env.scheduler_enabled ? t("включён") : t("выключен")}</span></div>
-      <div class="provider-row"><span class="provider-name">${t("Интервалы")}</span>
-        <span class="provider-meta">${fmtDur(env.live_poll_seconds)} · ${fmtDur(env.scheduled_poll_seconds)} · ${fmtDur(env.history_poll_seconds)}</span></div>
+        <span class="provider-meta">${env.scheduler_enabled ? t("включён") : t("выключен")} · ${t("автосбор")}: ${auto_collect ? t("включён") : t("выключен")}</span></div>
       <div class="provider-row"><span class="provider-name">${t("Интервал вызова провайдера")}</span>
         <span class="provider-meta">${env.provider_call_interval_seconds} ${t("с")}</span></div>
       <div class="provider-row"><span class="provider-name">${t("Блок после 403/429")}</span>
@@ -1374,9 +1416,18 @@ async function renderSettings() {
 
   const saveSetting = async (input, label) => {
     const signal = viewRequest.signal;
-    const body = input.dataset.key
-      ? { [input.dataset.key]: input.checked }
-      : { retention_days: Math.max(1, Math.min(365, Number(input.value) || 14)) };
+    let body;
+    if (input.dataset.key) {
+      body = { [input.dataset.key]: input.checked };
+    } else if (input.dataset.interval) {
+      // all three cadences travel together — the inputs are one setting
+      body = { intervals: Object.fromEntries(
+        [...document.querySelectorAll("input[data-interval]")]
+          .map((i) => [i.dataset.interval, Math.max(1, Math.min(1440, Number(i.value) || 1))]),
+      ) };
+    } else {
+      body = { retention_days: Math.max(1, Math.min(365, Number(input.value) || 14)) };
+    }
     try {
       const r = await fetch("/admin/settings", {
         method: "PUT",
@@ -1385,7 +1436,11 @@ async function renderSettings() {
       });
       if (!r.ok) throw new Error(`settings -> ${r.status}`);
       if (signal.aborted) return;
-      const tail = input.dataset.key ? (input.checked ? t("включено") : t("выключено")) : `${t("хранить")} ${fmtCount("days", body.retention_days)}`;
+      const tail = input.dataset.key
+        ? (input.checked ? t("включено") : t("выключено"))
+        : input.dataset.interval
+          ? `${Math.max(1, Math.min(1440, Number(input.value) || 1))} ${t("мин")}`
+          : `${t("хранить")} ${fmtCount("days", body.retention_days)}`;
       toast(`${label}: ${tail} ${t("— сохранено")}`);
       // re-render so pills/"изменено" tags stay honest
       await renderSettings();
@@ -1398,13 +1453,16 @@ async function renderSettings() {
 
   const wire = (el, labels) => {
     el.addEventListener("change", (e) => {
-      const input = e.target.closest("input[data-key], input[data-retention]");
+      const input = e.target.closest("input[data-key], input[data-retention], input[data-interval]");
       if (!input) return;
-      const label = labels.find((l) => l.key === input.dataset.key)?.title ?? t("История");
+      const key = input.dataset.key || input.dataset.interval;
+      const label = labels.find((l) => l.key === key)?.title ?? t("История");
       saveSetting(input, label);
     });
   };
   wire($("#scope-rows"), scopeConfig());
+  wire($("#auto-rows"), [{ key: "auto_collect", title: t("Автосбор данных") }]);
+  wire($("#interval-rows"), intervalConfig());
   wire($("#provider-rows"), providerConfig());
   wire($("#retention-input").closest(".setting-row"), [{ key: "retention_days" }]);
   // theme auto-switch is local to the browser — no backend round-trip
@@ -1521,15 +1579,15 @@ const endpoints = () => [
   },
   {
     method: "GET", path: "/admin/settings",
-    desc: t("Runtime-настройки: объём сбора, вкл/выкл источников, окно хранения истории + read-only сводка из .env."),
+    desc: t("Runtime-настройки: объём сбора, автосбор, интервалы проходов, вкл/выкл источников, окно хранения истории + read-only сводка из .env."),
     params: [],
-    example: { scope: { collect_games: true, collect_standings: true, collect_clubs: true, collect_transfers: true, frontend_only: false }, providers: { sportsru: true, espn: true }, retention_days: 14, defaults: { "…": true }, env: { "…": "…" } },
+    example: { scope: { collect_games: true, collect_standings: true, collect_clubs: true, collect_transfers: true, frontend_only: false }, providers: { sportsru: true, espn: true }, retention_days: 14, auto_collect: true, intervals: { live: 60, scheduled: 1800, history: 21600 }, defaults: { "…": true }, env: { "…": "…" } },
   },
   {
     method: "PUT", path: "/admin/settings",
-    desc: t("Переключить объём сбора, источники (provider_sportsru и т.п.), frontend_only и retention_days. Пустые поля не трогаются."),
+    desc: t("Переключить объём сбора, автосбор (auto_collect), интервалы проходов в минутах (intervals), источники (provider_sportsru и т.п.), frontend_only и retention_days. Пустые поля не трогаются."),
     params: [],
-    example: { collect_standings: false, provider_matchtv: true, retention_days: 30 },
+    example: { collect_standings: false, provider_matchtv: true, retention_days: 30, auto_collect: true, intervals: { live: 1, scheduled: 30 } },
   },
   {
     method: "GET", path: "/frontend/subscriptions",

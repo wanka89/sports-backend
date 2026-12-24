@@ -172,6 +172,8 @@ class AdminSettingsOut(BaseModel):
     defaults: RuntimeScopeOut
     providers: dict[str, bool]   # runtime per-source toggles
     retention_days: int          # history window the backend keeps
+    auto_collect: bool           # stage 34: runtime scheduler on/off
+    intervals: dict[str, int]    # stage 34: effective pass cadences, seconds
     env: SettingsOut
 
 
@@ -193,6 +195,10 @@ class ScopeUpdate(BaseModel):
     collect_transfers: bool | None = None
     frontend_only: bool | None = None
     retention_days: int | None = None
+    auto_collect: bool | None = None   # stage 34: scheduler on/off
+    # stage 34: cadence overrides in *minutes* ({"live": 1, "scheduled": 30});
+    # the handler validates keys against the pass list and converts to seconds
+    intervals: dict[str, int] | None = None
     provider_sportsru: bool | None = None
     provider_championat: bool | None = None
     provider_matchtv: bool | None = None

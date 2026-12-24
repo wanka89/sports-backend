@@ -7,7 +7,12 @@ frontend integration) steer the collector without a restart:
 * per-provider on/off flags ("provider:<name>") — the runtime layer on top of
   the ``enabled_providers`` config;
 * history retention ("retention_days") — how many days of finished games the
-  backend keeps, purged on every scheduler history pass.
+  backend keeps, purged on every scheduler history pass;
+* auto-collect switch ("auto_collect", stage 34) — the operational on/off
+  for the scheduler loop (.env ``scheduler_enabled`` stays the hard kill
+  switch on top of it);
+* pass intervals ("interval:<name>", stage 34) — runtime seconds for the
+  live/scheduled/history cadences, overriding the .env defaults.
 
 Stored as simple key/value rows so a fresh DB just uses the defaults
 (everything on = the previous behaviour).
@@ -18,6 +23,7 @@ from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.core import models
 
 #: toggles the admin can flip; default = everything collected, full catalog
@@ -38,6 +44,19 @@ RETENTION_KEY = "retention_days"
 RETENTION_DEFAULT = 14
 RETENTION_MIN = 1
 RETENTION_MAX = 365
+
+#: stage 34: operational on/off for the scheduler loop (the .env
+#: ``scheduler_enabled`` is the hard kill switch; this is the daily switch)
+AUTO_COLLECT_KEY = "auto_collect"
+AUTO_COLLECT_DEFAULT = True
+
+#: stage 34: per-pass cadence overrides, seconds. Names mirror
+#: scheduler.PASSES; defaults come from the .env settings, clamped to a
+#: range that keeps the polite-calling promise (>=1 min, <=24 h).
+INTERVAL_PREFIX = "interval:"
+INTERVAL_KEYS = ("live", "scheduled", "history")
+INTERVAL_MIN = 60
+INTERVAL_MAX = 86400
 
 _TRUTHY = ("1", "true", "yes", "on")
 
@@ -105,3 +124,67 @@ def set_retention(session: Session, days: int) -> int:
 
 def _clamp_retention(days: int) -> int:
     return max(RETENTION_MIN, min(RETENTION_MAX, int(days)))
+
+
+def get_auto_collect(session: Session) -> bool:
+    """Runtime auto-collect switch (default on)."""
+    for row in _rows(session):
+        if row.key == AUTO_COLLECT_KEY:
+            return row.value.lower() in _TRUTHY
+    return AUTO_COLLECT_DEFAULT
+
+
+def set_auto_collect(session: Session, value: bool) -> bool:
+    """Persist the auto-collect switch and return the new state."""
+    session.merge(models.AppSetting(key=AUTO_COLLECT_KEY,
+                                    value=str(bool(value)).lower()))
+    session.commit()
+    return get_auto_collect(session)
+
+
+def _interval_defaults() -> dict[str, int]:
+    settings = get_settings()
+    return {
+        "live": settings.live_poll_seconds,
+        "scheduled": settings.scheduled_poll_seconds,
+        "history": settings.history_poll_seconds,
+    }
+
+
+def get_stored_intervals(session: Session) -> dict[str, int]:
+    """Only the cadences actually stored — overrides without the defaults.
+
+    The scheduler merges these over its own interval table (which starts
+    from the .env values or an explicit constructor argument), so a fresh
+    DB changes nothing and unit tests keep their fixed cadences.
+    """
+    stored: dict[str, int] = {}
+    for row in _rows(session):
+        if row.key.startswith(INTERVAL_PREFIX):
+            name = row.key[len(INTERVAL_PREFIX):]
+            if name in INTERVAL_KEYS:
+                try:
+                    stored[name] = _clamp_interval(int(row.value))
+                except ValueError:
+                    pass
+    return stored
+
+
+def get_intervals(session: Session) -> dict[str, int]:
+    """Effective pass cadences in seconds: stored rows over .env defaults."""
+    return {**_interval_defaults(), **get_stored_intervals(session)}
+
+
+def set_intervals(session: Session, updates: dict[str, int]) -> dict[str, int]:
+    """Persist cadence overrides (seconds); unknown name -> ValueError."""
+    for name, seconds in updates.items():
+        if name not in INTERVAL_KEYS:
+            raise ValueError(f"unknown interval '{name}'")
+        session.merge(models.AppSetting(key=INTERVAL_PREFIX + name,
+                                        value=str(_clamp_interval(seconds))))
+    session.commit()
+    return get_intervals(session)
+
+
+def _clamp_interval(seconds: int) -> int:
+    return max(INTERVAL_MIN, min(INTERVAL_MAX, int(seconds)))

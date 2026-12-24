@@ -1,6 +1,7 @@
 """Background collection scheduler.
 
-Three cadences, all in seconds (from settings):
+Three cadences, all in seconds (from settings, overridable at runtime via
+the admin "Расписание сбора" settings — stage 34):
 
 * ``live``      — today's games, no standings. Keeps in-progress scores fresh.
 * ``scheduled`` — today **and tomorrow's** games + standings refresh, so the
@@ -22,7 +23,12 @@ import time
 from app.config import get_settings
 from app.db import get_session
 from app.services import collector
-from app.services.runtime_settings import get_retention, get_scope
+from app.services.runtime_settings import (
+    get_auto_collect,
+    get_retention,
+    get_scope,
+    get_stored_intervals,
+)
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +47,23 @@ class CollectionScheduler:
             "history": settings.history_poll_seconds,
         }
         self._last_run: dict[str, float] = {}  # monotonic clock, -inf = never
+        #: stage 34: operational on/off, refreshed from the DB every tick
+        self._auto = True
+
+    def _refresh_runtime(self) -> None:
+        """Pick up the runtime auto switch and stored interval overrides.
+
+        A broken DB read keeps the last known state instead of stopping
+        passes — the scheduler must never die on a settings hiccup.
+        """
+        session = get_session()
+        try:
+            self._auto = get_auto_collect(session)
+            self._intervals.update(get_stored_intervals(session))
+        except Exception:
+            log.exception("runtime settings read failed; keeping current schedule")
+        finally:
+            session.close()
 
     def due(self, now: float) -> list[str]:
         """Passes whose interval has elapsed at ``now`` (monotonic seconds)."""
@@ -93,6 +116,11 @@ class CollectionScheduler:
     async def _tick(self, now: float | None = None) -> list[str]:
         """Run every due pass; returns the pass names that fired. Testable core."""
         now = time.monotonic() if now is None else now
+        # stage 34: the settings page can pause the schedule and retune the
+        # cadences live; both are picked up before anything is due-checked
+        self._refresh_runtime()
+        if not self._auto:
+            return []
         fired: list[str] = []
         for name in self.due(now):
             self._last_run[name] = now  # claim before the (slow) pass runs

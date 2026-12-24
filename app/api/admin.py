@@ -29,9 +29,14 @@ from app.services import collector
 from app.services.progress import progress
 from app.services.runtime_settings import (
     DEFAULTS,
+    INTERVAL_KEYS,
+    get_auto_collect,
+    get_intervals,
     get_provider_flags,
     get_retention,
     get_scope,
+    set_auto_collect,
+    set_intervals,
     set_provider_flag,
     set_retention,
     set_scope,
@@ -123,6 +128,8 @@ def _settings_payload(session) -> AdminSettingsOut:
         defaults=RuntimeScopeOut(**DEFAULTS),
         providers=get_provider_flags(session, collector.provider_names()),
         retention_days=get_retention(session),
+        auto_collect=get_auto_collect(session),
+        intervals=get_intervals(session),
         env=_settings_out(get_settings()),
     )
 
@@ -142,7 +149,8 @@ def write_settings(update: ScopeUpdate) -> AdminSettingsOut:
     """Flip runtime toggles; unset fields stay as they are.
 
     Accepts scope booleans, per-provider switches (``provider_<name>``),
-    ``frontend_only`` and ``retention_days`` in one payload.
+    ``frontend_only``, ``retention_days``, ``auto_collect`` and cadence
+    overrides (``intervals``, minutes per pass) in one payload.
     """
     updates = {k: v for k, v in update.model_dump().items() if v is not None}
     if not updates:
@@ -156,6 +164,16 @@ def write_settings(update: ScopeUpdate) -> AdminSettingsOut:
     if unknown:
         raise HTTPException(400, f"unknown providers: {', '.join(unknown)}")
     retention = updates.get("retention_days")
+    auto_collect = updates.get("auto_collect")
+    intervals = updates.get("intervals")
+    if intervals is not None:
+        unknown_passes = sorted(set(intervals) - set(INTERVAL_KEYS))
+        if unknown_passes:
+            raise HTTPException(400, f"unknown passes: {', '.join(unknown_passes)}")
+        bad = {k: v for k, v in intervals.items()
+               if not isinstance(v, int) or not 1 <= v <= 1440}
+        if bad:
+            raise HTTPException(400, "intervals must be whole minutes, 1..1440")
 
     session = get_session()
     try:
@@ -165,6 +183,10 @@ def write_settings(update: ScopeUpdate) -> AdminSettingsOut:
             set_provider_flag(session, pool, name, value)
         if retention is not None:
             set_retention(session, retention)
+        if auto_collect is not None:
+            set_auto_collect(session, auto_collect)
+        if intervals is not None:
+            set_intervals(session, {k: v * 60 for k, v in intervals.items()})
         return _settings_payload(session)
     finally:
         session.close()

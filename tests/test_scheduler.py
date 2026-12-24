@@ -66,7 +66,8 @@ async def test_oversize_response_is_rejected(monkeypatch):
         config.get_settings.cache_clear()
 
 
-async def test_scheduler_runs_due_passes(monkeypatch):
+async def test_scheduler_runs_due_passes(tmp_path, monkeypatch):
+    _db_setup(tmp_path, monkeypatch)  # stage 34: every tick reads runtime settings
     calls: list[tuple[str, bool, str]] = []
 
     async def fake_collect(day=None, standings=True, label="manual"):
@@ -119,6 +120,70 @@ async def test_scheduler_runs_due_passes(monkeypatch):
     assert fired == ["live"]  # only live crossed its 10 s interval
     assert purged["n"] == 1  # exactly one prune, on the history pass
     assert repaired["n"] == 1  # and exactly one stale-live repair, same pass
+
+
+async def test_scheduler_auto_switch_pauses_and_resumes(tmp_path, monkeypatch):
+    """stage 34: the runtime auto-collect switch stops the tick entirely."""
+    _db_setup(tmp_path, monkeypatch)
+    calls: list[str] = []
+
+    async def fake_collect(day=None, standings=True, label="manual"):
+        calls.append(label)
+        return {"day": day, "games_written": 0, "standings_written": 0,
+                "games_supplemented": 0, "warnings": [], "leagues": []}
+
+    monkeypatch.setattr(collector, "collect", fake_collect)
+    sched = scheduler_mod.CollectionScheduler(
+        intervals={"live": 10, "scheduled": 100, "history": 3600}
+    )
+
+    from app.services import runtime_settings
+
+    session = get_session()
+    runtime_settings.set_auto_collect(session, False)
+    session.close()
+
+    assert await sched._tick(1000.0) == []  # paused: nothing is due-checked
+    assert calls == []
+
+    session = get_session()
+    runtime_settings.set_auto_collect(session, True)
+    session.close()
+
+    # no catch-up storm: the tick simply resumes on the normal schedule
+    assert await sched._tick(1001.0) == ["live", "scheduled", "history"]
+    assert calls == ["live", "scheduled", "scheduled", "history"]
+
+
+async def test_scheduler_interval_override_retunes_passes(tmp_path, monkeypatch):
+    """stage 34: stored interval rows override the cadences on the next tick."""
+    _db_setup(tmp_path, monkeypatch)
+
+    async def fake_collect(day=None, standings=True, label="manual"):
+        return {"day": day, "games_written": 0, "standings_written": 0,
+                "games_supplemented": 0, "warnings": [], "leagues": []}
+
+    monkeypatch.setattr(collector, "collect", fake_collect)
+    sched = scheduler_mod.CollectionScheduler(
+        intervals={"live": 10, "scheduled": 100, "history": 3600}
+    )
+
+    from app.services import runtime_settings
+
+    # first tick establishes the baseline: everything runs, live last ran at 1000
+    assert await sched._tick(1000.0) == ["live", "scheduled", "history"]
+
+    # the admin stretches the live cadence to an hour; scheduled/history rows
+    # stay untouched, so they keep the constructor values
+    session = get_session()
+    runtime_settings.set_intervals(session, {"live": 3600})
+    session.close()
+
+    # with the old 10 s cadence live would be due again well before 1100;
+    # the 1 h override pushes it out, so nothing fires at 1005
+    assert await sched._tick(1005.0) == []
+    # live is out of the way, but the untouched scheduled pass still fires
+    assert await sched._tick(1101.0) == ["scheduled"]
 
 
 def test_moscow_today_rolls_at_msk_midnight():

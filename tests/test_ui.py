@@ -218,6 +218,47 @@ def test_provider_and_retention_roundtrip(tmp_path, monkeypatch):
         assert client.put("/admin/settings", json={"provider_nope": False}).status_code == 400
 
 
+def test_schedule_settings_roundtrip(tmp_path, monkeypatch):
+    """stage 34: the auto-collect switch and per-pass interval overrides."""
+    _db_setup(tmp_path, monkeypatch)
+    with TestClient(app) as client:
+        data = client.get("/admin/settings").json()
+        assert data["auto_collect"] is True
+        env = data["env"]
+        # fresh DB: effective cadences are exactly the .env defaults
+        assert data["intervals"] == {
+            "live": env["live_poll_seconds"],
+            "scheduled": env["scheduled_poll_seconds"],
+            "history": env["history_poll_seconds"],
+        }
+
+        upd = client.put("/admin/settings", json={"auto_collect": False})
+        assert upd.status_code == 200
+        assert upd.json()["auto_collect"] is False
+        assert client.get("/admin/settings").json()["auto_collect"] is False
+        upd = client.put("/admin/settings", json={"auto_collect": True})
+        assert upd.json()["auto_collect"] is True
+
+        # minutes in, seconds out; untouched passes keep their defaults
+        upd = client.put("/admin/settings", json={"intervals": {"live": 5, "scheduled": 45}})
+        assert upd.status_code == 200
+        intervals = upd.json()["intervals"]
+        assert intervals["live"] == 300
+        assert intervals["scheduled"] == 2700
+        assert intervals["history"] == env["history_poll_seconds"]
+        assert client.get("/admin/settings").json()["intervals"]["live"] == 300
+
+        # unknown pass names and out-of-range minutes -> 400
+        assert client.put("/admin/settings",
+                          json={"intervals": {"nope": 5}}).status_code == 400
+        assert client.put("/admin/settings",
+                          json={"intervals": {"live": 0}}).status_code == 400
+        assert client.put("/admin/settings",
+                          json={"intervals": {"live": 2000}}).status_code == 400
+        # the rejected writes changed nothing
+        assert client.get("/admin/settings").json()["intervals"]["live"] == 300
+
+
 def test_frontend_subscription_endpoints(tmp_path, monkeypatch):
     """The frontend registers its league list; unknown ids are rejected."""
     _db_setup(tmp_path, monkeypatch)

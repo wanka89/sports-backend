@@ -91,7 +91,8 @@ const context = vm.createContext({
       transfers_written:5, leagues:["hockey/khl"], warnings:["diagnostic"]
     };
     else if (path.startsWith("/admin/settings")) payload = {
-      scope, defaults:scope, providers:{espn:true}, retention_days:14, env
+      scope, defaults:scope, providers:{espn:true}, retention_days:14,
+      auto_collect:true, intervals:{live:60, scheduled:1800, history:21600}, env
     };
     else payload = {
       status:"ok", db_ok:true, games:1, clubs:2, standings_rows:1, league_count:1,
@@ -176,6 +177,24 @@ async function main() {
     // Event delegation starts an async save; allow its response to settle.
     await new Promise(resolve => setImmediate(resolve));
     assert.match(element("#toast").textContent, language === "ru" ? /сохранено/ : /saved/);
+    // stage 34: the schedule card wires the same way — auto switch and the
+    // per-pass interval inputs each send their own PUT payload
+    await element("#auto-rows").change({target:{closest:()=>({
+      dataset:{key:"auto_collect"}, checked:false
+    })}});
+    await new Promise(resolve => setImmediate(resolve));
+    let put = requests.filter(r => r.path === "/admin/settings" && r.options.method === "PUT").at(-1);
+    assert.deepEqual(JSON.parse(put.options.body), {auto_collect: false});
+    await element("#interval-rows").change({target:{closest:()=>({
+      dataset:{interval:"live"}, value:"5"
+    })}});
+    await new Promise(resolve => setImmediate(resolve));
+    put = requests.filter(r => r.path === "/admin/settings" && r.options.method === "PUT").at(-1);
+    assert.ok("intervals" in JSON.parse(put.options.body));
+    // the schedule card renders its labels in both languages
+    const settingsHtml = element("#view").innerHTML;
+    assert.match(settingsHtml, language === "ru" ? /Расписание сбора/ : /Collection schedule/);
+    assert.match(settingsHtml, language === "ru" ? /Автосбор данных/ : /Automatic collection/);
   }
   // stage 33: the SSE progress panel — a scheduler pass lights it up and a
   // done event hides it again (and toasts, since the POST handler is silent
